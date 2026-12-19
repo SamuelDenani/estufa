@@ -37,6 +37,7 @@ The portal closes by itself after 5 minutes and the node restarts.
 | `greenhouse/<node_id>/telemetry` | node to Pi, QoS 1 | JSON below, every 60 s |
 | `greenhouse/<node_id>/status` | node to Pi, retained | `online` on connect, `offline` as last will |
 | `greenhouse/<node_id>/cmd` | Pi to node, QoS 1 | commands, see `docs/soil-calibration.md` |
+| `greenhouse/<node_id>/ack` | node to Pi, QoS 1 | answer to each command |
 
 ```json
 {"schema":1,"node_id":"bench-1","ts":1766150000,"air_temp_c":24.1,"air_rh_pct":61.0,

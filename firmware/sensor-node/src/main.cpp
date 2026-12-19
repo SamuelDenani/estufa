@@ -8,11 +8,14 @@
 #include <time.h>
 
 #include <memory>
+#include <vector>
 
+#include "commands.h"
 #include "drivers.h"
 #include "node_config.h"
 #include "pins.h"
 #include "soil.h"
+#include "soil_store.h"
 #include "telemetry.h"
 
 namespace {
@@ -22,6 +25,7 @@ constexpr uint32_t kButtonHoldMs = 5000;
 constexpr uint32_t kWatchdogTimeoutS = 30;
 constexpr uint32_t kMqttBackoffMaxMs = 60UL * 1000UL;
 constexpr uint32_t kWifiRetryMs = 10UL * 1000UL;
+constexpr uint32_t kBetweenAdcReadsMs = 20;
 constexpr time_t kMinValidEpoch = 1700000000;  // anything earlier means NTP did not sync
 
 NodeConfig config;
@@ -36,6 +40,12 @@ soil::Calibration soilCalibration;
 String topicTelemetry;
 String topicStatus;
 String topicCmd;
+String topicAck;
+
+// Commands arrive inside mqtt.loop(); the MQTT library must not publish from
+// that callback, so the payload waits here and loop() handles it.
+String pendingCommand;
+bool hasPendingCommand = false;
 
 uint32_t lastSampleMs = 0;
 bool sampledOnce = false;
@@ -46,6 +56,63 @@ uint32_t buttonDownSinceMs = 0;
 
 void onMessage(String& topic, String& payload) {
   Serial.printf("cmd on %s: %s\n", topic.c_str(), payload.c_str());
+  pendingCommand = payload;
+  hasPendingCommand = true;
+}
+
+// Powers the probe once and returns the rounded mean of `count` reads.
+std::optional<int> readSoilAveraged(int count) {
+  std::vector<int> values;
+  values.reserve(count);
+  sensorPower.on();
+  for (int i = 0; i < count; ++i) {
+    const std::optional<int> raw = soilSensor->readRaw();
+    if (raw.has_value()) values.push_back(*raw);
+    delay(kBetweenAdcReadsMs);
+  }
+  sensorPower.off();
+  if (values.empty()) return std::nullopt;
+  return soil::average(values);
+}
+
+void handlePendingCommand() {
+  if (!hasPendingCommand) return;
+  hasPendingCommand = false;
+
+  const commands::Command command = commands::parse(pendingCommand.c_str());
+  if (command.type != commands::Type::kCalibrateSoil) {
+    const std::string ack = commands::ackJson("", "", false, -1, command.error);
+    mqtt.publish(topicAck.c_str(), ack.c_str(), false, 1);
+    return;
+  }
+
+  const bool dry = command.point == commands::Point::kDry;
+  const char* pointName = dry ? "dry" : "wet";
+  const std::optional<int> raw = readSoilAveraged(soil::kSamplesPerCalibration);
+  if (!raw.has_value()) {
+    const std::string ack = commands::ackJson("calibrate_soil", pointName, false, -1, "soil read failed");
+    mqtt.publish(topicAck.c_str(), ack.c_str(), false, 1);
+    return;
+  }
+
+  soil::Calibration next = soilCalibration;
+  if (dry) {
+    next.dry_raw = *raw;
+  } else {
+    next.wet_raw = *raw;
+  }
+  if (!soil::isUsable(next)) {
+    const std::string ack =
+        commands::ackJson("calibrate_soil", pointName, false, *raw, "too close to the other point");
+    mqtt.publish(topicAck.c_str(), ack.c_str(), false, 1);
+    return;
+  }
+
+  soilCalibration = next;
+  saveSoilCalibration(soilCalibration);
+  Serial.printf("soil calibration: dry=%d wet=%d\n", soilCalibration.dry_raw, soilCalibration.wet_raw);
+  const std::string ack = commands::ackJson("calibrate_soil", pointName, true, *raw, "");
+  mqtt.publish(topicAck.c_str(), ack.c_str(), false, 1);
 }
 
 void connectMqtt() {
@@ -78,10 +145,12 @@ telemetry::Sample takeSample() {
   sample.air_temp_c = air.temp_c;
   sample.air_rh_pct = air.rh_pct;
 
-  sensorPower.on();
-  sample.soil_raw = soilSensor->readRaw();
-  if (lightSensor) sample.light_raw = lightSensor->readRaw();
-  sensorPower.off();
+  sample.soil_raw = readSoilAveraged(soil::kSamplesPerReading);
+  if (lightSensor) {
+    sensorPower.on();
+    sample.light_raw = lightSensor->readRaw();
+    sensorPower.off();
+  }
 
   if (sample.soil_raw.has_value()) {
     sample.soil_pct = soil::toPercent(*sample.soil_raw, soilCalibration);
@@ -154,11 +223,13 @@ void setup() {
   topicTelemetry = "greenhouse/" + config.node_id + "/telemetry";
   topicStatus = "greenhouse/" + config.node_id + "/status";
   topicCmd = "greenhouse/" + config.node_id + "/cmd";
+  topicAck = "greenhouse/" + config.node_id + "/ack";
 
   mqtt.begin(config.mqtt_host.c_str(), config.mqtt_port, net);
   mqtt.setWill(topicStatus.c_str(), "offline", true, 1);
   mqtt.onMessage(onMessage);
 
+  soilCalibration = loadSoilCalibration();
   createSensors();
 
   esp_task_wdt_init(kWatchdogTimeoutS, true);
@@ -181,6 +252,7 @@ void loop() {
 
   if (!mqtt.connected()) connectMqtt();
   mqtt.loop();
+  if (mqtt.connected()) handlePendingCommand();
 
   if (mqtt.connected() && (!sampledOnce || millis() - lastSampleMs >= kSampleIntervalMs)) {
     lastSampleMs = millis();

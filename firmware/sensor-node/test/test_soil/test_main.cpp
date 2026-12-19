@@ -35,6 +35,17 @@ void test_degenerate_calibration_is_safe() {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, soil::toPercent(2000, same));
 }
 
+void test_average_rounds() {
+  TEST_ASSERT_EQUAL(2, soil::average({1, 2, 3}));
+  TEST_ASSERT_EQUAL(3, soil::average({2, 3}));
+  TEST_ASSERT_EQUAL(-1, soil::average({}));
+}
+
+void test_usable_span() {
+  TEST_ASSERT_TRUE(soil::isUsable(kCal));
+  TEST_ASSERT_FALSE(soil::isUsable(soil::Calibration{2000, 1900}));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_dry_is_zero);
@@ -44,5 +55,7 @@ int main() {
   RUN_TEST(test_out_of_range_is_clamped);
   RUN_TEST(test_inverted_probe_works);
   RUN_TEST(test_degenerate_calibration_is_safe);
+  RUN_TEST(test_average_rounds);
+  RUN_TEST(test_usable_span);
   return UNITY_END();
 }
