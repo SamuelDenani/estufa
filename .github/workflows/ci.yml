@@ -62,10 +62,22 @@ jobs:
         with:
           go-version-file: server/core/go.mod
           cache-dependency-path: server/core/go.sum
+      - name: Start Mosquitto with the deploy config
+        working-directory: .
+        run: |
+          server/deploy/test/start-broker.sh > /tmp/broker.env
+          while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < /tmp/broker.env
+          rm /tmp/broker.env
+          echo "MQTT_TEST_URL=tcp://127.0.0.1:1883" >> "$GITHUB_ENV"
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: go test -race ./...
+        run: |
+          set -o pipefail
+          go test -race -v ./... 2>&1 | tee /tmp/go-test.log
+      - name: Integration tests ran
+        run: |
+          grep -q -- "--- PASS: TestIngestThroughBrokerShowsInStatus" /tmp/go-test.log
 
   deploy:
     name: deploy (broker ACL and core image)
@@ -86,22 +98,10 @@ jobs:
         run: docker compose config --quiet
       - name: Start Mosquitto with the deploy config
         run: |
-          core_pw=$(openssl rand -hex 16); node_pw=$(openssl rand -hex 16)
-          echo "::add-mask::$core_pw"; echo "::add-mask::$node_pw"
-          echo "MQTT_PASSWORD_CORE=$core_pw" >> "$GITHUB_ENV"
-          echo "MQTT_PASSWORD_BENCH_1=$node_pw" >> "$GITHUB_ENV"
-          docker run -d --name mosquitto -p 1883:1883 \
-            -e MQTT_USERS="core:$core_pw bench-1:$node_pw" \
-            -v "$PWD/server/deploy/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
-            -v "$PWD/server/deploy/mosquitto/acl:/mosquitto/config/acl:ro" \
-            -v "$PWD/server/deploy/mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro" \
-            --tmpfs /run/mosquitto:mode=0700 \
-            --entrypoint /bin/sh eclipse-mosquitto:2.0.22 /mosquitto/config/entrypoint.sh
           sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto-clients
-          for i in $(seq 1 20); do
-            mosquitto_pub -h 127.0.0.1 -u core -P "$core_pw" -t greenhouse/ping -m up -q 1 && break
-            sleep 1
-          done
+          server/deploy/test/start-broker.sh > /tmp/broker.env
+          while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < /tmp/broker.env
+          rm /tmp/broker.env
       - name: Broker ACL test
         run: server/deploy/test/acl-test.sh
       - name: Broker logs
