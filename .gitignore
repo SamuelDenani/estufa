@@ -1,0 +1,18 @@
+# PlatformIO
+.pio/
+.vscode/
+# Build outputs
+/server/core/bin/
+*.bin
+*.elf
+*.exe
+# Local data
+*.db
+*.db-wal
+*.db-shm
+data/
+# Secrets never live in the repo
+.env
+.env*
+*.pem
+*.key
