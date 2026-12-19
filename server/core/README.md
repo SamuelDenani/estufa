@@ -12,6 +12,8 @@ runs the rules, opens requests and serves a small HTTP API.
 | `MQTT_PASSWORD` | required | from Bitwarden Secrets Manager via `up.sh` |
 | `DB_PATH` | `greenhouse.db` | SQLite file, WAL mode |
 | `HTTP_ADDR` | `:8081` | |
+| `API_TOKEN` | required | bearer token for write calls (`CORE_API_TOKEN` in bws) |
+| `RULES_PATH` | built-in `rules.yaml` | path to another rules file |
 
 ## Data
 
@@ -26,7 +28,33 @@ Invalid payloads (bad JSON, wrong schema, `node_id` not matching the topic,
 wrong types, unknown fields) are logged with the reason and not stored. A
 value outside physical limits (for example 250 °C) drops only that metric.
 
+## Rules and requests
+
+`rules.yaml` lists the rules. Range rules (soil dry or wet, air hot or cold,
+air dry or humid) take their limit from the plant profile of the pot; the file
+only sets the hysteresis, how long the value must stay out of range (`for`)
+and the text in Portuguese. `node_silent` opens a request when a node sends
+nothing for 10 minutes.
+
+- Each node gets a pot with the `generic` profile the first time it is seen.
+- At most one open request per rule and node.
+- Back in range (past the limit plus the hysteresis) closes the request as
+  `done` by itself.
+- `done` from the phone restarts the `for` timer; `dismissed` stays quiet
+  until the value goes back in range.
+
+Tables: `plant_profiles`, `pots(id, node_id, profile_id)`,
+`requests(id, rule, node_id, opened_at, closed_at, state, text)` and
+`rule_state` (when each rule went out of range).
+
 ## API
+
+Write calls need `Authorization: Bearer $CORE_API_TOKEN`.
+
+- `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
+- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`
+- `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
+- `GET /api/profiles`
 
 - `GET /api/status`: every node with `status`, `last_seen` and the latest
   value of each metric.

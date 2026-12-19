@@ -67,6 +67,40 @@ var migrations = []string{
 		max     REAL NOT NULL,
 		PRIMARY KEY (node_id, hour, metric)
 	);`,
+	`CREATE TABLE plant_profiles (
+		id             TEXT PRIMARY KEY,
+		name           TEXT NOT NULL,
+		min_air_rh     REAL NOT NULL,
+		max_air_rh     REAL NOT NULL,
+		min_soil_pct   REAL NOT NULL,
+		max_soil_pct   REAL NOT NULL,
+		min_air_temp_c REAL NOT NULL,
+		max_air_temp_c REAL NOT NULL
+	);
+	INSERT INTO plant_profiles VALUES ('generic', 'Genérico', 40, 85, 30, 85, 10, 32);
+	CREATE TABLE pots (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		node_id    TEXT NOT NULL UNIQUE REFERENCES nodes(id),
+		profile_id TEXT NOT NULL REFERENCES plant_profiles(id)
+	);
+	CREATE TABLE requests (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		rule      TEXT NOT NULL,
+		node_id   TEXT NOT NULL,
+		opened_at INTEGER NOT NULL,
+		closed_at INTEGER,
+		state     TEXT NOT NULL CHECK (state IN ('open', 'done', 'dismissed')),
+		text      TEXT NOT NULL
+	);
+	CREATE UNIQUE INDEX requests_one_open ON requests(rule, node_id) WHERE state = 'open';
+	CREATE INDEX requests_state ON requests(state, opened_at);
+	CREATE TABLE rule_state (
+		rule       TEXT NOT NULL,
+		node_id    TEXT NOT NULL,
+		out_since  INTEGER,
+		suppressed INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (rule, node_id)
+	);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
