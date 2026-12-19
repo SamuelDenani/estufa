@@ -1,0 +1,59 @@
+# Request rules. Range rules take their limit from the plant profile of the
+# pot (table plant_profiles); this file only sets the hysteresis, how long a
+# value must stay out of range before asking ("for") and the text.
+#
+# Text placeholders: {pot} pot id, {node} node id, {value} latest value,
+# {limit} profile limit.
+rules:
+  - id: soil_dry
+    metric: soil_pct
+    limit: min_soil_pct
+    direction: below
+    hysteresis: 5
+    for: 30m
+    text: "Solo seco no vaso {pot} ({value}%, mínimo {limit}%). Hora de regar."
+
+  - id: soil_wet
+    metric: soil_pct
+    limit: max_soil_pct
+    direction: above
+    hysteresis: 5
+    for: 2h
+    text: "Solo encharcado no vaso {pot} ({value}%, máximo {limit}%). Segura a rega e confere a drenagem."
+
+  - id: air_hot
+    metric: air_temp_c
+    limit: max_air_temp_c
+    direction: above
+    hysteresis: 1
+    for: 20m
+    text: "Ar quente perto do vaso {pot}: {value} °C (máximo {limit} °C). Vale ventilar ou tirar do sol."
+
+  - id: air_cold
+    metric: air_temp_c
+    limit: min_air_temp_c
+    direction: below
+    hysteresis: 1
+    for: 20m
+    text: "Ar frio perto do vaso {pot}: {value} °C (mínimo {limit} °C). Vale proteger a planta."
+
+  - id: air_dry
+    metric: air_rh_pct
+    limit: min_air_rh
+    direction: below
+    hysteresis: 5
+    for: 1h
+    text: "Umidade do ar baixa no vaso {pot}: {value}% (mínimo {limit}%)."
+
+  - id: air_humid
+    metric: air_rh_pct
+    limit: max_air_rh
+    direction: above
+    hysteresis: 5
+    for: 1h
+    text: "Umidade do ar alta no vaso {pot}: {value}% (máximo {limit}%). Risco de fungo, vale ventilar."
+
+  - id: node_silent
+    kind: silence
+    for: 10m
+    text: "O nó {node} está sem mandar dados há mais de 10 minutos. Confere a energia e o Wi-Fi."

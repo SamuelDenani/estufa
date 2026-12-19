@@ -16,6 +16,10 @@ type Config struct {
 	MQTTPassword string
 	DBPath       string
 	HTTPAddr     string
+	// APIToken guards the write endpoints (Authorization: Bearer ...).
+	APIToken string
+	// RulesPath overrides the rules.yaml built into the binary.
+	RulesPath string
 }
 
 // FromEnv reads the configuration. Missing required values are reported
@@ -27,6 +31,8 @@ func FromEnv() (Config, error) {
 		MQTTPassword: os.Getenv("MQTT_PASSWORD"),
 		DBPath:       getenv("DB_PATH", "greenhouse.db"),
 		HTTPAddr:     getenv("HTTP_ADDR", ":8081"),
+		APIToken:     os.Getenv("API_TOKEN"),
+		RulesPath:    os.Getenv("RULES_PATH"),
 	}
 	var missing []string
 	if c.MQTTURL == "" {
@@ -34,6 +40,9 @@ func FromEnv() (Config, error) {
 	}
 	if c.MQTTPassword == "" {
 		missing = append(missing, "MQTT_PASSWORD")
+	}
+	if c.APIToken == "" {
+		missing = append(missing, "API_TOKEN")
 	}
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("missing env: %s", strings.Join(missing, ", "))

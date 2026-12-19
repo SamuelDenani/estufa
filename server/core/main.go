@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -14,8 +15,12 @@ import (
 	"github.com/SamuelDenani/estufa/server/core/internal/api"
 	"github.com/SamuelDenani/estufa/server/core/internal/config"
 	"github.com/SamuelDenani/estufa/server/core/internal/ingest"
+	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 )
+
+//go:embed rules.yaml
+var defaultRules []byte
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -39,7 +44,13 @@ func run(log *slog.Logger) error {
 	}
 	defer st.Close()
 
-	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now}
+	ruleSet, err := loadRules(cfg.RulesPath)
+	if err != nil {
+		return err
+	}
+	engine := &rules.Engine{DB: st.DB(), Rules: ruleSet, Log: log}
+
+	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now, Listener: engine}
 	client, err := ingest.Connect(ctx, ingest.MQTTConfig{
 		URL: cfg.MQTTURL, Username: cfg.MQTTUsername, Password: cfg.MQTTPassword, ClientID: "greenhouse-core",
 	}, handler)
@@ -49,10 +60,11 @@ func run(log *slog.Logger) error {
 	defer client.Disconnect(1000)
 
 	go dailyCompaction(ctx, st, log)
+	go silenceCheck(ctx, engine, log)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           (&api.Server{Store: st, Log: log}).Handler(),
+		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -86,4 +98,27 @@ func dailyCompaction(ctx context.Context, st *store.Store, log *slog.Logger) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// silenceCheck opens "node without data" requests, once a minute.
+func silenceCheck(ctx context.Context, engine *rules.Engine, log *slog.Logger) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if err := engine.CheckSilence(ctx, now); err != nil {
+				log.Error("silence check failed", "err", err)
+			}
+		}
+	}
+}
+
+func loadRules(path string) ([]rules.Rule, error) {
+	if path == "" {
+		return rules.Parse(defaultRules)
+	}
+	return rules.Load(path)
 }
