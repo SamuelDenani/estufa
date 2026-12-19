@@ -1,0 +1,10 @@
+# The core reads everything under greenhouse/ and sends commands.
+user core
+topic readwrite greenhouse/#
+
+# Each node logs in with its node_id as username and can only touch its own
+# topics. %u is replaced by the username.
+pattern write greenhouse/%u/telemetry
+pattern write greenhouse/%u/status
+pattern write greenhouse/%u/ack
+pattern read greenhouse/%u/cmd

@@ -1,0 +1,82 @@
+# Greenhouse stack for the Raspberry Pi 3. Start it with ./up.sh, which pulls
+# the secrets from Bitwarden Secrets Manager into the environment.
+name: estufa
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      MQTT_USERS: ${MQTT_USERS:?MQTT_USERS is required}
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    tmpfs:
+      - /run/mosquitto:mode=0700
+    mem_limit: 64m
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.4
+    restart: unless-stopped
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:?NTFY_BASE_URL is required}
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_CACHE_DURATION: 72h
+      NTFY_BEHIND_PROXY: "false"
+      # Users, ACL and tokens are declared here and rebuilt on every start,
+      # so the auth database can live in tmpfs.
+      NTFY_AUTH_FILE: /run/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_AUTH_USERS: ${NTFY_AUTH_USERS:?NTFY_AUTH_USERS is required}
+      NTFY_AUTH_ACCESS: "core:greenhouse:wo,phone:greenhouse:ro"
+      NTFY_AUTH_TOKENS: ${NTFY_AUTH_TOKENS:?NTFY_AUTH_TOKENS is required}
+      NTFY_ENABLE_LOGIN: "true"
+    ports:
+      - "8090:80"
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+    tmpfs:
+      - /run/ntfy:mode=0700
+    mem_limit: 96m
+
+  greenhouse-core:
+    build:
+      context: ../core
+    image: ${CORE_IMAGE:-estufa-core:local}
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+      - ntfy
+    environment:
+      MQTT_URL: tcp://mosquitto:1883
+      MQTT_USERNAME: core
+      MQTT_PASSWORD: ${MQTT_PASSWORD_CORE:?MQTT_PASSWORD_CORE is required}
+      DB_PATH: /data/greenhouse.db
+      PHOTOS_DIR: /photos
+      HTTP_ADDR: ":8081"
+      PUBLIC_BASE_URL: ${CORE_PUBLIC_BASE_URL:?CORE_PUBLIC_BASE_URL is required}
+      NTFY_URL: http://ntfy:80
+      NTFY_TOPIC: greenhouse
+      NTFY_TOKEN: ${NTFY_CORE_TOKEN:?NTFY_CORE_TOKEN is required}
+      API_TOKEN: ${CORE_API_TOKEN:?CORE_API_TOKEN is required}
+      CAMERA_TOKENS: ${CAMERA_TOKENS:-}
+      TZ: America/Sao_Paulo
+    ports:
+      - "8081:8081"
+    volumes:
+      - core-data:/data
+      - core-photos:/photos
+    mem_limit: 128m
+
+volumes:
+  mosquitto-data:
+  ntfy-cache:
+  core-data:
+  core-photos:
