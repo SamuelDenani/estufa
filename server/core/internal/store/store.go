@@ -101,6 +101,12 @@ var migrations = []string{
 		suppressed INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (rule, node_id)
 	);`,
+	`CREATE TABLE action_tokens (
+		request_id INTEGER PRIMARY KEY REFERENCES requests(id),
+		token_hash TEXT NOT NULL,
+		expires_at INTEGER NOT NULL,
+		used_at    INTEGER
+	);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
