@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: firmware (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: sensor-node
+            env: esp32dev
+            native: true
+          - project: camera-node
+            env: esp32cam
+            native: false
+    defaults:
+      run:
+        working-directory: firmware/${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+            ~/.cache/pip
+          key: pio-${{ matrix.project }}-${{ hashFiles(format('firmware/{0}/platformio.ini', matrix.project)) }}
+          restore-keys: pio-${{ matrix.project }}-
+      - name: Install PlatformIO
+        run: pip install platformio==6.1.18
+      - name: Build
+        run: pio run -e ${{ matrix.env }}
+      - name: Native tests
+        if: matrix.native
+        run: pio test -e native
+
+  core:
+    name: core
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/core/go.mod
+          cache-dependency-path: server/core/go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
