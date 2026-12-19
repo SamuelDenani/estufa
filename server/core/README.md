@@ -14,6 +14,10 @@ runs the rules, opens requests and serves a small HTTP API.
 | `HTTP_ADDR` | `:8081` | |
 | `API_TOKEN` | required | bearer token for write calls (`CORE_API_TOKEN` in bws) |
 | `RULES_PATH` | built-in `rules.yaml` | path to another rules file |
+| `NTFY_URL` | empty (off) | e.g. `http://ntfy:80` |
+| `NTFY_TOPIC` | `greenhouse` | |
+| `NTFY_TOKEN` | required with `NTFY_URL` | core access token in ntfy (`NTFY_CORE_TOKEN` in bws) |
+| `PUBLIC_BASE_URL` | required with `NTFY_URL` | core address as the phone sees it, for the buttons |
 
 ## Data
 
@@ -52,7 +56,9 @@ Tables: `plant_profiles`, `pots(id, node_id, profile_id)`,
 Write calls need `Authorization: Bearer $CORE_API_TOKEN`.
 
 - `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
-- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`
+- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`: also
+  accept the one-time button token in `X-Action-Token` (one per request,
+  single use, 7 days, stored only as SHA-256)
 - `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
 - `GET /api/profiles`
 

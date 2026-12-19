@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/telemetry"
 	"github.com/SamuelDenani/estufa/server/core/internal/testutil"
@@ -178,3 +179,46 @@ func post(t *testing.T, url, token string) int {
 }
 
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
+
+func TestPhoneButtonToken(t *testing.T) {
+	st := testutil.Store(t)
+	ctx := context.Background()
+	engine := &rules.Engine{DB: st.DB(), Log: testutil.Logger(t)}
+	tokens := &notify.Tokens{DB: st.DB()}
+	for _, q := range []string{
+		`INSERT INTO nodes(id, last_seen, status) VALUES ('bench-1', 0, 'online')`,
+		`INSERT INTO requests(rule, node_id, opened_at, state, text) VALUES ('soil_dry', 'bench-1', 0, 'open', 'a')`,
+		`INSERT INTO requests(rule, node_id, opened_at, state, text) VALUES ('air_hot', 'bench-1', 0, 'open', 'b')`,
+	} {
+		if _, err := st.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokenOne, _ := tokens.Issue(ctx, 1, time.Now())
+	srv := httptest.NewServer((&Server{Store: st, Rules: engine, Log: testutil.Logger(t), APIToken: "secret", Tokens: tokens}).Handler())
+	defer srv.Close()
+
+	press := func(id int64, action, token string) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/requests/"+itoa(id)+"/"+action, nil)
+		req.Header.Set(notify.ActionTokenHeader, token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := press(2, "done", tokenOne); code != http.StatusUnauthorized {
+		t.Errorf("token of request 1 on request 2: %d", code)
+	}
+	if code := press(1, "done", tokenOne); code != http.StatusOK {
+		t.Errorf("valid press: %d", code)
+	}
+	if code := press(1, "dismiss", tokenOne); code != http.StatusUnauthorized {
+		t.Errorf("second press with the same token: %d", code)
+	}
+	r, _ := engine.Get(ctx, 1)
+	if r.State != rules.StateDone {
+		t.Errorf("state = %s", r.State)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/SamuelDenani/estufa/server/core/internal/api"
 	"github.com/SamuelDenani/estufa/server/core/internal/config"
 	"github.com/SamuelDenani/estufa/server/core/internal/ingest"
+	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 )
@@ -49,6 +50,13 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	engine := &rules.Engine{DB: st.DB(), Rules: ruleSet, Log: log}
+	tokens := &notify.Tokens{DB: st.DB()}
+	if cfg.NTFYURL != "" {
+		engine.Notifier = &notify.Ntfy{URL: cfg.NTFYURL, Topic: cfg.NTFYTopic, Token: cfg.NTFYToken,
+			PublicBaseURL: cfg.PublicBaseURL, Tokens: tokens}
+	} else {
+		log.Warn("NTFY_URL not set, phone notifications are off")
+	}
 
 	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now, Listener: engine}
 	client, err := ingest.Connect(ctx, ingest.MQTTConfig{
@@ -64,7 +72,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken}).Handler(),
+		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

@@ -20,6 +20,13 @@ type Config struct {
 	APIToken string
 	// RulesPath overrides the rules.yaml built into the binary.
 	RulesPath string
+
+	// ntfy. Empty NTFYURL turns phone notifications off.
+	NTFYURL   string
+	NTFYTopic string
+	NTFYToken string
+	// PublicBaseURL is the core address the phone buttons call.
+	PublicBaseURL string
 }
 
 // FromEnv reads the configuration. Missing required values are reported
@@ -33,6 +40,11 @@ func FromEnv() (Config, error) {
 		HTTPAddr:     getenv("HTTP_ADDR", ":8081"),
 		APIToken:     os.Getenv("API_TOKEN"),
 		RulesPath:    os.Getenv("RULES_PATH"),
+
+		NTFYURL:       os.Getenv("NTFY_URL"),
+		NTFYTopic:     getenv("NTFY_TOPIC", "greenhouse"),
+		NTFYToken:     os.Getenv("NTFY_TOKEN"),
+		PublicBaseURL: os.Getenv("PUBLIC_BASE_URL"),
 	}
 	var missing []string
 	if c.MQTTURL == "" {
@@ -43,6 +55,14 @@ func FromEnv() (Config, error) {
 	}
 	if c.APIToken == "" {
 		missing = append(missing, "API_TOKEN")
+	}
+	if c.NTFYURL != "" {
+		if c.NTFYToken == "" {
+			missing = append(missing, "NTFY_TOKEN")
+		}
+		if c.PublicBaseURL == "" {
+			missing = append(missing, "PUBLIC_BASE_URL")
+		}
 	}
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("missing env: %s", strings.Join(missing, ", "))

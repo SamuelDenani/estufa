@@ -69,6 +69,13 @@ jobs:
           while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < /tmp/broker.env
           rm /tmp/broker.env
           echo "MQTT_TEST_URL=tcp://127.0.0.1:1883" >> "$GITHUB_ENV"
+      - name: Start ntfy with the deploy auth setup
+        working-directory: .
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq apache2-utils
+          server/deploy/test/start-ntfy.sh > /tmp/ntfy.env
+          while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < /tmp/ntfy.env
+          rm /tmp/ntfy.env
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -78,6 +85,7 @@ jobs:
       - name: Integration tests ran
         run: |
           grep -q -- "--- PASS: TestIngestThroughBrokerShowsInStatus" /tmp/go-test.log
+          grep -q -- "--- PASS: TestNewRequestIsPublishedToNtfy" /tmp/go-test.log
 
   deploy:
     name: deploy (broker ACL and core image)

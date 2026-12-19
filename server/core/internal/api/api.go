@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 )
@@ -22,7 +23,9 @@ type Server struct {
 	Log   *slog.Logger
 	// APIToken guards every write. Empty means writes are refused.
 	APIToken string
-	Now      func() time.Time
+	// Tokens checks the one-time tokens of the phone buttons.
+	Tokens *notify.Tokens
+	Now    func() time.Time
 }
 
 // Handler returns the router.
@@ -78,7 +81,8 @@ func (s *Server) listRequests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"requests": list})
 }
 
-// closeRequest marks a request done or dismissed. It needs the API token.
+// closeRequest marks a request done or dismissed. It takes either the API
+// token or the one-time token of that request's phone button.
 func (s *Server) closeRequest(state string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
@@ -86,8 +90,19 @@ func (s *Server) closeRequest(state string) http.HandlerFunc {
 			return
 		}
 		if !s.authorized(r) {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
+			if s.Tokens == nil {
+				writeError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+			valid, err := s.Tokens.Consume(r.Context(), id, r.Header.Get(notify.ActionTokenHeader), s.Now())
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if !valid {
+				writeError(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
 		}
 		s.finishClose(w, r, id, state)
 	}
