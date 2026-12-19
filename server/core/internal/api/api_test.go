@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SamuelDenani/estufa/server/core/internal/notify"
+	"github.com/SamuelDenani/estufa/server/core/internal/photos"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/telemetry"
 	"github.com/SamuelDenani/estufa/server/core/internal/testutil"
@@ -220,5 +223,49 @@ func TestPhoneButtonToken(t *testing.T) {
 	r, _ := engine.Get(ctx, 1)
 	if r.State != rules.StateDone {
 		t.Errorf("state = %s", r.State)
+	}
+}
+
+func TestPhotoUpload(t *testing.T) {
+	st := testutil.Store(t)
+	ps := &photos.Store{DB: st.DB(), Dir: t.TempDir(), Tokens: map[string]string{"cam-1": "camtoken"}}
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), Photos: ps}).Handler())
+	defer srv.Close()
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xD9}
+
+	upload := func(token string, body []byte) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/photos?node_id=cam-1&ts=1797681600", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := upload("wrong", jpeg); code != http.StatusUnauthorized {
+		t.Errorf("wrong token: %d", code)
+	}
+	if code := upload("camtoken", []byte("text")); code != http.StatusUnsupportedMediaType {
+		t.Errorf("not jpeg: %d", code)
+	}
+	if code := upload("camtoken", jpeg); code != http.StatusCreated {
+		t.Errorf("upload: %d", code)
+	}
+	var list struct {
+		Photos []photos.Photo `json:"photos"`
+	}
+	getJSON(t, srv.URL+"/api/photos", &list)
+	if len(list.Photos) != 1 {
+		t.Fatalf("photos = %+v", list)
+	}
+	res, err := http.Get(srv.URL + "/api/photos/" + itoa(list.Photos[0].ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !bytes.Equal(body, jpeg) {
+		t.Errorf("get photo: %d %v", res.StatusCode, body)
 	}
 }

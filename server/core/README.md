@@ -18,6 +18,8 @@ runs the rules, opens requests and serves a small HTTP API.
 | `NTFY_TOPIC` | `greenhouse` | |
 | `NTFY_TOKEN` | required with `NTFY_URL` | core access token in ntfy (`NTFY_CORE_TOKEN` in bws) |
 | `PUBLIC_BASE_URL` | required with `NTFY_URL` | core address as the phone sees it, for the buttons |
+| `PHOTOS_DIR` | `photos` | where camera photos are written |
+| `CAMERA_TOKENS` | empty | `cam-1:<token> cam-2:<token>`, built by `up.sh` from `CAMERA_TOKEN_<NODE>` |
 
 ## Data
 
@@ -61,6 +63,12 @@ Write calls need `Authorization: Bearer $CORE_API_TOKEN`.
   single use, 7 days, stored only as SHA-256)
 - `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
 - `GET /api/profiles`
+- `POST /api/photos?node_id=cam-1&ts=<epoch s>`: raw JPEG body,
+  `Authorization: Bearer <camera token>`, up to 2 MB
+- `GET /api/photos?node_id=cam-1`, `GET /api/photos/{id}`
+
+Photos older than 30 days are deleted by the same daily job that folds the
+readings.
 
 - `GET /api/status`: every node with `status`, `last_seen` and the latest
   value of each metric.

@@ -16,6 +16,7 @@ import (
 	"github.com/SamuelDenani/estufa/server/core/internal/config"
 	"github.com/SamuelDenani/estufa/server/core/internal/ingest"
 	"github.com/SamuelDenani/estufa/server/core/internal/notify"
+	"github.com/SamuelDenani/estufa/server/core/internal/photos"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 )
@@ -67,12 +68,18 @@ func run(log *slog.Logger) error {
 	}
 	defer client.Disconnect(1000)
 
-	go dailyCompaction(ctx, st, log)
+	cameraTokens, err := photos.ParseTokens(cfg.CameraTokens)
+	if err != nil {
+		return err
+	}
+	photoStore := &photos.Store{DB: st.DB(), Dir: cfg.PhotosDir, Tokens: cameraTokens}
+
+	go dailyCleanup(ctx, st, photoStore, log)
 	go silenceCheck(ctx, engine, log)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens}).Handler(),
+		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens, Photos: photoStore}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
@@ -88,17 +95,22 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-// dailyCompaction folds raw readings older than 30 days into hourly rows,
-// once at start and then every 24 h.
-func dailyCompaction(ctx context.Context, st *store.Store, log *slog.Logger) {
+// dailyCleanup folds raw readings older than 30 days into hourly rows and
+// deletes photos older than 30 days, once at start and then every 24 h.
+func dailyCleanup(ctx context.Context, st *store.Store, ps *photos.Store, log *slog.Logger) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
-		n, err := st.Compact(ctx, time.Now())
-		if err != nil {
+		now := time.Now()
+		if n, err := st.Compact(ctx, now); err != nil {
 			log.Error("compaction failed", "err", err)
 		} else {
 			log.Info("compaction done", "raw_rows_removed", n)
+		}
+		if n, err := ps.Prune(ctx, now); err != nil {
+			log.Error("photo retention failed", "err", err)
+		} else {
+			log.Info("photo retention done", "photos_removed", n)
 		}
 		select {
 		case <-ctx.Done():

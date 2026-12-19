@@ -3,8 +3,10 @@ package api
 
 import (
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SamuelDenani/estufa/server/core/internal/notify"
+	"github.com/SamuelDenani/estufa/server/core/internal/photos"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 )
@@ -25,6 +28,7 @@ type Server struct {
 	APIToken string
 	// Tokens checks the one-time tokens of the phone buttons.
 	Tokens *notify.Tokens
+	Photos *photos.Store
 	Now    func() time.Time
 }
 
@@ -45,6 +49,11 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /api/pots", s.listPots)
 		mux.HandleFunc("PUT /api/pots/{id}/profile", s.requireToken(s.setPotProfile))
 		mux.HandleFunc("GET /api/profiles", s.listProfiles)
+	}
+	if s.Photos != nil {
+		mux.HandleFunc("POST /api/photos", s.uploadPhoto)
+		mux.HandleFunc("GET /api/photos", s.listPhotos)
+		mux.HandleFunc("GET /api/photos/{id}", s.getPhoto)
 	}
 	return mux
 }
@@ -180,6 +189,69 @@ func (s *Server) requireToken(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// uploadPhoto takes a raw JPEG body from a camera-node:
+// POST /api/photos?node_id=cam-1&ts=<epoch s>, Authorization: Bearer <node token>.
+func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
+	nodeID := r.URL.Query().Get("node_id")
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !s.Photos.Authorized(nodeID, token) {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var nodeTS time.Time
+	if raw := r.URL.Query().Get("ts"); raw != "" {
+		sec, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "ts must be epoch seconds")
+			return
+		}
+		nodeTS = time.Unix(sec, 0)
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, photos.MaxSize))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "photo too large")
+		return
+	}
+	photo, err := s.Photos.Save(r.Context(), nodeID, token, nodeTS, s.Now(), data)
+	switch {
+	case errors.Is(err, photos.ErrUnauthorized):
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+	case errors.Is(err, photos.ErrNotJPEG):
+		writeError(w, http.StatusUnsupportedMediaType, "body must be a JPEG")
+	case err != nil:
+		s.fail(w, err)
+	default:
+		writeJSON(w, http.StatusCreated, photo)
+	}
+}
+
+func (s *Server) listPhotos(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Photos.List(r.Context(), r.URL.Query().Get("node_id"), 100)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"photos": list})
+}
+
+func (s *Server) getPhoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_, path, err := s.Photos.Get(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "photo not found")
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	http.ServeFile(w, r, path)
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
