@@ -107,6 +107,13 @@ var migrations = []string{
 		expires_at INTEGER NOT NULL,
 		used_at    INTEGER
 	);`,
+	`CREATE TABLE photos (
+		id      INTEGER PRIMARY KEY AUTOINCREMENT,
+		node_id TEXT NOT NULL,
+		ts      INTEGER NOT NULL,
+		path    TEXT NOT NULL UNIQUE
+	);
+	CREATE INDEX photos_node_ts ON photos(node_id, ts);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

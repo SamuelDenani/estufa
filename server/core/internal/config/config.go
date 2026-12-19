@@ -27,6 +27,11 @@ type Config struct {
 	NTFYToken string
 	// PublicBaseURL is the core address the phone buttons call.
 	PublicBaseURL string
+
+	// PhotosDir is where camera-node pictures are written.
+	PhotosDir string
+	// CameraTokens is "cam-1:token cam-2:token". Empty turns uploads off.
+	CameraTokens string
 }
 
 // FromEnv reads the configuration. Missing required values are reported
@@ -45,6 +50,9 @@ func FromEnv() (Config, error) {
 		NTFYTopic:     getenv("NTFY_TOPIC", "greenhouse"),
 		NTFYToken:     os.Getenv("NTFY_TOKEN"),
 		PublicBaseURL: os.Getenv("PUBLIC_BASE_URL"),
+
+		PhotosDir:    getenv("PHOTOS_DIR", "photos"),
+		CameraTokens: os.Getenv("CAMERA_TOKENS"),
 	}
 	var missing []string
 	if c.MQTTURL == "" {
