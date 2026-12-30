@@ -54,6 +54,12 @@ arrives 51.2 "a reading goes from the broker to the panel"
 [ "$(status http://127.0.0.1:8081/api/photos)" != 200 ] || die "the port of the boards lists photos"
 ok "only the login reads"
 
+# ntfy is on the network of the core and is open to the phone. Whoever takes it
+# over must not become the login by writing the header.
+spoofed() { docker compose exec -T ntfy wget -qO- -T 5 --header "Tailscale-User-Login: $login" --header "Host: localhost" http://greenhouse-core:8082/api/status; }
+if spoofed 2>/dev/null | grep -q nodes; then die "the ntfy container enters the panel with a forged login"; fi
+ok "the ntfy container can't enter with a forged login"
+
 photo=$(mktemp)
 printf '\xff\xd8\xff\xe0greenhouse\xff\xd9' >"$photo"
 [ "$(status -X POST -H "Authorization: Bearer $CAMERA_TOKEN_CAM_1" --data-binary "@$photo" 'http://127.0.0.1:8081/api/photos?node_id=cam-1')" = 201 ] || die "the camera can't upload"
