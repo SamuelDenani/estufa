@@ -21,7 +21,7 @@ fill:
 
 - Wi-Fi network and password.
 - `node_id`: for example `cam-1`.
-- `core_url`: `http://<pi address>:8081`.
+- `core_url`: `http://<server address>:8081`.
 - `token`: the value of `CAMERA_TOKEN_CAM_1` in Bitwarden Secrets Manager
   (one per camera, see `server/deploy/README.md`). Empty later keeps it.
 - `deep_sleep`: 1 to sleep between photos (default), 0 to stay awake with the
@@ -32,7 +32,7 @@ Everything is stored in NVS. The portal opens again by itself if the core
 refuses the token three times in a row. To start over, erase the flash:
 `pio run -e esp32cam -t erase`.
 
-## On the Pi
+## On the server
 
 Photos land in the `core-photos` volume as
 `<node_id>/<yyyy>/<mm>/<dd>/<node_id>-<yyyymmdd>T<hhmmss>Z.jpg` and in the

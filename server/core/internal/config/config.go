@@ -31,6 +31,8 @@ type Config struct {
 	NTFYToken string
 	// PublicBaseURL is the core address the phone buttons call.
 	PublicBaseURL string
+	// PanelURL is the address of the panel, opened by a tap on a notification.
+	PanelURL string
 
 	// PhotosDir is where camera-node pictures are written.
 	PhotosDir string
@@ -43,7 +45,7 @@ type Config struct {
 func FromEnv() (Config, error) {
 	c := Config{
 		MQTTURL:      os.Getenv("MQTT_URL"),
-		MQTTUsername: getenv("MQTT_USERNAME", "core"),
+		MQTTUsername: getenv("MQTT_USERNAME", "greenhouse-core"),
 		MQTTPassword: os.Getenv("MQTT_PASSWORD"),
 		DBPath:       getenv("DB_PATH", "greenhouse.db"),
 		HTTPAddr:     getenv("HTTP_ADDR", ":8081"),
@@ -56,6 +58,7 @@ func FromEnv() (Config, error) {
 		NTFYTopic:     getenv("NTFY_TOPIC", "greenhouse"),
 		NTFYToken:     os.Getenv("NTFY_TOKEN"),
 		PublicBaseURL: os.Getenv("PUBLIC_BASE_URL"),
+		PanelURL:      os.Getenv("PANEL_URL"),
 
 		PhotosDir:    getenv("PHOTOS_DIR", "photos"),
 		CameraTokens: os.Getenv("CAMERA_TOKENS"),

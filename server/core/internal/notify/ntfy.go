@@ -24,9 +24,12 @@ type Ntfy struct {
 	Token string // ntfy access token of the core (tk_...)
 	// PublicBaseURL is the core address as the phone sees it, for the buttons.
 	PublicBaseURL string
-	Tokens        *Tokens
-	Client        *http.Client
-	Now           func() time.Time
+	// PanelURL is where the panel opens on the phone. With it a tap on the
+	// notification opens the request there.
+	PanelURL string
+	Tokens   *Tokens
+	Client   *http.Client
+	Now      func() time.Time
 }
 
 type action struct {
@@ -44,6 +47,7 @@ type message struct {
 	Message  string   `json:"message"`
 	Tags     []string `json:"tags"`
 	Priority int      `json:"priority"`
+	Click    string   `json:"click,omitempty"`
 	Actions  []action `json:"actions"`
 }
 
@@ -93,6 +97,9 @@ func (n *Ntfy) RequestOpened(ctx context.Context, r rules.Request) error {
 			{Action: "http", Label: "Feito", URL: base + "/done", Method: http.MethodPost, Headers: headers, Clear: true},
 			{Action: "http", Label: "Ignorar", URL: base + "/dismiss", Method: http.MethodPost, Headers: headers, Clear: true},
 		},
+	}
+	if n.PanelURL != "" {
+		msg.Click = strings.TrimRight(n.PanelURL, "/") + "/requests/" + strconv.FormatInt(r.ID, 10)
 	}
 	body, err := json.Marshal(msg)
 	if err != nil {

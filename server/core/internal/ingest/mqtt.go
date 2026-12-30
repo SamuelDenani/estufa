@@ -2,7 +2,7 @@ package ingest
 
 import (
 	"context"
-	"fmt"
+	"sync/atomic"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -16,9 +16,11 @@ type MQTTConfig struct {
 	ClientID string
 }
 
-// Connect connects to the broker and subscribes the handler to the telemetry
-// and status topics. Subscriptions are restored after every reconnect.
-func Connect(ctx context.Context, cfg MQTTConfig, h *Handler) (mqtt.Client, error) {
+// Connect keeps a connection to the broker and subscribes the handler to the
+// telemetry and status topics, again after every reconnect. It returns at once:
+// the broker belongs to someone else and may start later, and the panel has
+// history to show meanwhile.
+func Connect(ctx context.Context, cfg MQTTConfig, h *Handler) mqtt.Client {
 	opts := mqtt.NewClientOptions().
 		AddBroker(cfg.URL).
 		SetClientID(cfg.ClientID).
@@ -45,15 +47,25 @@ func Connect(ctx context.Context, cfg MQTTConfig, h *Handler) (mqtt.Client, erro
 		h.Log.Warn("mqtt connection lost", "err", err)
 	})
 
+	opts.SetConnectionNotificationHandler(notAnswering(h, cfg.URL))
+
 	client := mqtt.NewClient(opts)
-	t := client.Connect()
-	select {
-	case <-t.Done():
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	client.Connect()
+	return client
+}
+
+// notAnswering logs the first failure in a row and then stays quiet: a broker
+// that is off for a day is one line, not one every few seconds.
+func notAnswering(h *Handler, url string) mqtt.ConnectionNotificationHandler {
+	var told atomic.Bool
+	return func(_ mqtt.Client, n mqtt.ConnectionNotification) {
+		switch n := n.(type) {
+		case mqtt.ConnectionNotificationConnected:
+			told.Store(false)
+		case mqtt.ConnectionNotificationBrokerFailed:
+			if !told.Swap(true) {
+				h.Log.Warn("mqtt broker not answering, trying again", "broker", url, "err", n.Reason)
+			}
+		}
 	}
-	if err := t.Error(); err != nil {
-		return nil, fmt.Errorf("mqtt connect: %w", err)
-	}
-	return client, nil
 }

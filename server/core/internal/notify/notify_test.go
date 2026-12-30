@@ -81,7 +81,7 @@ func TestPublishMessage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	n := &Ntfy{URL: srv.URL, Topic: "greenhouse", Token: "tk_test", PublicBaseURL: "http://pi:8081/", Tokens: tok,
+	n := &Ntfy{URL: srv.URL, Topic: "greenhouse", Token: "tk_test", PublicBaseURL: "http://core:8081/", PanelURL: "https://greenhouse.example.com/", Tokens: tok,
 		Now: func() time.Time { return t0 }}
 	err := n.RequestOpened(context.Background(), rules.Request{ID: id, Rule: "soil_dry", NodeID: "bench-1", Text: "Solo seco no vaso 1"})
 	if err != nil {
@@ -93,8 +93,11 @@ func TestPublishMessage(t *testing.T) {
 	if len(got.Actions) != 2 || got.Actions[0].Label != "Feito" || got.Actions[1].Label != "Ignorar" {
 		t.Fatalf("actions = %+v", got.Actions)
 	}
-	if got.Actions[0].URL != "http://pi:8081/api/requests/1/done" || got.Actions[1].URL != "http://pi:8081/api/requests/1/dismiss" {
+	if got.Actions[0].URL != "http://core:8081/api/requests/1/done" || got.Actions[1].URL != "http://core:8081/api/requests/1/dismiss" {
 		t.Errorf("urls = %s %s", got.Actions[0].URL, got.Actions[1].URL)
+	}
+	if got.Click != "https://greenhouse.example.com/requests/1" {
+		t.Errorf("click = %q", got.Click)
 	}
 	token := got.Actions[0].Headers[ActionTokenHeader]
 	if ok, _ := tok.Consume(context.Background(), id, token, t0); !ok {
@@ -110,7 +113,7 @@ func TestPublishErrorIsReported(t *testing.T) {
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 	}))
 	defer srv.Close()
-	n := &Ntfy{URL: srv.URL, Topic: "greenhouse", Token: "bad", PublicBaseURL: "http://pi:8081", Tokens: tok}
+	n := &Ntfy{URL: srv.URL, Topic: "greenhouse", Token: "bad", PublicBaseURL: "http://core:8081", Tokens: tok}
 	if err := n.RequestOpened(context.Background(), rules.Request{ID: id, Rule: "soil_dry"}); err == nil {
 		t.Fatal("expected error")
 	}

@@ -34,13 +34,16 @@ func TestIngestThroughBrokerShowsInStatus(t *testing.T) {
 
 	st := testutil.Store(t)
 	h := &ingest.Handler{Store: st, Log: testutil.Logger(t), Now: time.Now}
-	core, err := ingest.Connect(ctx, ingest.MQTTConfig{
-		URL: url, Username: "core", Password: corePw, ClientID: fmt.Sprintf("core-test-%d", time.Now().UnixNano()),
+	core := ingest.Connect(ctx, ingest.MQTTConfig{
+		URL: url, Username: "greenhouse-core", Password: corePw, ClientID: fmt.Sprintf("core-test-%d", time.Now().UnixNano()),
 	}, h)
-	if err != nil {
-		t.Fatal(err)
-	}
 	defer core.Disconnect(100)
+	for !core.IsConnectionOpen() {
+		if ctx.Err() != nil {
+			t.Fatal("the core did not reach the broker")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	time.Sleep(500 * time.Millisecond) // let the subscription land
 
 	node := mqtt.NewClient(mqtt.NewClientOptions().AddBroker(url).

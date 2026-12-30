@@ -121,29 +121,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compose file is valid
-        working-directory: server/deploy
-        env:
-          MQTT_USERS: "core:x"
-          NTFY_BASE_URL: http://localhost:8090
-          NTFY_AUTH_USERS: "x"
-          NTFY_AUTH_TOKENS: "x"
-          MQTT_PASSWORD_CORE: x
-          CORE_PUBLIC_BASE_URL: http://localhost:8081
-          NTFY_CORE_TOKEN: x
-        run: docker compose config --quiet
       - name: Start Mosquitto with the deploy config
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto-clients
+          sudo apt-get update -qq && sudo apt-get install -y -qq mosquitto-clients apache2-utils
           server/deploy/test/start-broker.sh > /tmp/broker.env
           while IFS='=' read -r k v; do echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done < /tmp/broker.env
           rm /tmp/broker.env
       - name: Broker ACL test
         run: server/deploy/test/acl-test.sh
-      - name: Broker logs
-        if: always()
-        run: docker logs mosquitto
+      - name: The stack runs beside a broker of someone else
+        run: server/deploy/test/stack-test.sh
+      - name: The broker profile starts one of its own
+        run: server/deploy/test/stack-test.sh broker
+      - name: Logs
+        if: failure()
+        run: |
+          docker logs mosquitto || true
+          docker ps -a
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build core image for the Pi
-        run: docker buildx build --platform linux/arm64,linux/arm/v7 server/core
+      - name: Build core image for PC and ARM
+        run: docker buildx build --platform linux/amd64,linux/arm64 server/core

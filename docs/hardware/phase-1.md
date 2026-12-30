@@ -1,7 +1,7 @@
 # Hardware, phase 1
 
 Bench setup (phase 0 and 1): one pot with soil on an indoor bench, one ESP32
-`sensor-node`, one ESP32-CAM `camera-node`, the Raspberry Pi 3 as the central.
+`sensor-node`, one ESP32-CAM `camera-node` and a server at home as the central.
 Nothing switches power in this phase, there is no pump and no relay.
 
 Pin constants live in `firmware/sensor-node/include/pins.h`. If you change a

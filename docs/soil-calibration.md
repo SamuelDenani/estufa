@@ -14,7 +14,7 @@ Until you calibrate, the node uses `soil_dry_raw = 3000` and
    dry, up to the line printed on it. Then send:
 
    ```sh
-   mosquitto_pub -h <pi> -u core -P "$MQTT_PASSWORD_CORE" -q 1 \
+   mosquitto_pub -h <broker> -u greenhouse-core -P "$MQTT_PASSWORD_CORE" -q 1 \
      -t greenhouse/bench-1/cmd -m '{"cmd":"calibrate_soil","point":"dry"}'
    ```
 
@@ -22,14 +22,14 @@ Until you calibrate, the node uses `soil_dry_raw = 3000` and
    is closer to real use), up to the line, and send:
 
    ```sh
-   mosquitto_pub -h <pi> -u core -P "$MQTT_PASSWORD_CORE" -q 1 \
+   mosquitto_pub -h <broker> -u greenhouse-core -P "$MQTT_PASSWORD_CORE" -q 1 \
      -t greenhouse/bench-1/cmd -m '{"cmd":"calibrate_soil","point":"wet"}'
    ```
 
 3. Watch the answer on the ack topic:
 
    ```sh
-   mosquitto_sub -h <pi> -u core -P "$MQTT_PASSWORD_CORE" -t greenhouse/bench-1/ack
+   mosquitto_sub -h <broker> -u greenhouse-core -P "$MQTT_PASSWORD_CORE" -t greenhouse/bench-1/ack
    ```
 
    `{"cmd":"calibrate_soil","point":"dry","ok":true,"raw":2950}` means the point

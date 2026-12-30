@@ -1,5 +1,5 @@
 # Cross-compiles on the build machine (for example the Mac with buildx) and
-# ships a small static image for the Pi 3 (linux/arm64 or linux/arm/v7).
+# ships a small static image for linux/amd64 or linux/arm64.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 ARG TARGETOS TARGETARCH TARGETVARIANT
 WORKDIR /src

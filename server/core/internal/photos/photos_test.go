@@ -103,6 +103,9 @@ func TestParseTokens(t *testing.T) {
 	if _, err := ParseTokens("nocolon"); err == nil {
 		t.Error("accepted bad entry")
 	}
+	if m, err := ParseTokens("cam-1: cam-2:def"); err != nil || len(m) != 1 || m["cam-2"] != "def" {
+		t.Errorf("camera without a token: %v %v", m, err)
+	}
 	if m, err := ParseTokens(""); err != nil || len(m) != 0 {
 		t.Error("empty should be fine")
 	}

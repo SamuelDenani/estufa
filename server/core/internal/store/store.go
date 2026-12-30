@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	_ "modernc.org/sqlite" // pure Go driver, no cgo, cross-compiles for the Pi
+	_ "modernc.org/sqlite" // pure Go driver, no cgo, cross-compiles
 )
 
 // Store wraps the SQLite database.
