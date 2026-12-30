@@ -1,0 +1,7 @@
+# Only for stack-test.sh.
+services:
+  greenhouse-core:
+    environment:
+      RULES_PATH: /rules.yaml
+    volumes:
+      - ./test/rules.yaml:/rules.yaml:ro

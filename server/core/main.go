@@ -82,25 +82,64 @@ func run(log *slog.Logger) error {
 	if cfg.TailnetLogin == "" {
 		log.Warn("TAILNET_LOGIN not set, the panel refuses everyone")
 	}
-	return serve(ctx, log, map[string]*http.Server{
-		"nodes": {Addr: cfg.HTTPAddr, Handler: server.NodeHandler()},
-		"panel": {Addr: cfg.PanelAddr, Handler: server.PanelHandler(api.Guard{Login: cfg.TailnetLogin, Hosts: cfg.PanelHosts})},
+	nodes, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	defer nodes.Close()
+	panel, err := listenPanel(cfg)
+	if err != nil {
+		return err
+	}
+	defer panel.Close()
+	return serve(ctx, log, map[net.Listener]http.Handler{
+		nodes: server.NodeHandler(),
+		panel: server.PanelHandler(api.Guard{Login: cfg.TailnetLogin, Hosts: cfg.PanelHosts}),
 	})
 }
 
-// serve runs the servers until ctx ends or one of them fails.
-func serve(ctx context.Context, log *slog.Logger, servers map[string]*http.Server) error {
+// listenPanel opens the socket of the panel or, without one, its port. Never
+// both: the port would let in whoever the socket keeps out.
+func listenPanel(cfg config.Config) (net.Listener, error) {
+	if cfg.PanelSocket == "" {
+		return net.Listen("tcp", cfg.PanelAddr)
+	}
+	// A core that was killed leaves its socket behind, and nobody listens there.
+	if old, err := os.Lstat(cfg.PanelSocket); err == nil {
+		if old.Mode()&os.ModeSocket == 0 {
+			return nil, fmt.Errorf("PANEL_SOCKET: %s exists and is not a socket", cfg.PanelSocket)
+		}
+		if err := os.Remove(cfg.PanelSocket); err != nil {
+			return nil, fmt.Errorf("PANEL_SOCKET: %w", err)
+		}
+	}
+	l, err := net.Listen("unix", cfg.PanelSocket)
+	if err != nil {
+		return nil, fmt.Errorf("PANEL_SOCKET: %w", err)
+	}
+	// The entrance runs as another user. Who has the volume gets in, nobody else.
+	if err := os.Chmod(cfg.PanelSocket, 0o666); err != nil {
+		l.Close()
+		return nil, fmt.Errorf("PANEL_SOCKET: %w", err)
+	}
+	return l, nil
+}
+
+// serve answers on each listener until ctx ends or one of them fails.
+func serve(ctx context.Context, log *slog.Logger, handlers map[net.Listener]http.Handler) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	failed := make(chan error, len(servers))
-	for name, srv := range servers {
-		srv.ReadHeaderTimeout = 10 * time.Second
+	failed := make(chan error, len(handlers))
+	var servers []*http.Server
+	for l, handler := range handlers {
+		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		servers = append(servers, srv)
 		// Ends the open event streams on shutdown, which would otherwise wait for them.
 		srv.BaseContext = func(net.Listener) context.Context { return ctx }
 		go func() {
-			log.Info("http listening", "for", name, "addr", srv.Addr)
-			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				failed <- fmt.Errorf("%s: %w", name, err)
+			log.Info("http listening", "addr", l.Addr().String())
+			if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				failed <- fmt.Errorf("%s: %w", l.Addr(), err)
 			}
 		}()
 	}

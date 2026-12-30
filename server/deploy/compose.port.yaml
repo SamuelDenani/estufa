@@ -1,0 +1,13 @@
+# The panel on 127.0.0.1:8082, for a machine with no entrance that takes a
+# socket. Use it after compose.yaml:
+#   COMPOSE_FILE=compose.yaml:compose.port.yaml ./up.sh
+#
+# The panel believes the login header. On this port, any container of the same
+# network, ntfy included, can write that header and get in.
+services:
+  greenhouse-core:
+    environment:
+      PANEL_SOCKET: ""
+      PANEL_ADDR: ":8082"
+    ports:
+      - "127.0.0.1:8082:8082"

@@ -12,14 +12,15 @@ runs the rules, opens requests and serves a small HTTP API.
 | `MQTT_PASSWORD` | required | from Bitwarden Secrets Manager via `up.sh` |
 | `DB_PATH` | `greenhouse.db` | SQLite file, WAL mode |
 | `HTTP_ADDR` | `:8081` | for the boards and the phone buttons |
-| `PANEL_ADDR` | `:8082` | for the panel; publish it on the loopback only |
+| `PANEL_ADDR` | `:8082` | for the panel; publish it on the loopback only, and know that containers of the same network reach it |
+| `PANEL_SOCKET` | empty | unix socket for the panel; with it the port doesn't open |
 | `TAILNET_LOGIN` | empty (refuses everyone) | the one tailnet login the panel accepts |
 | `PANEL_HOSTS` | empty | names the panel answers to, separated by commas; `*.ts.net` and the loopback always work |
 | `RULES_PATH` | built-in `rules.yaml` | path to another rules file |
 | `NTFY_URL` | empty (off) | e.g. `http://ntfy:80` |
 | `NTFY_TOPIC` | `greenhouse` | |
 | `NTFY_TOKEN` | required with `NTFY_URL` | core access token in ntfy (`NTFY_CORE_TOKEN` in bws) |
-| `PUBLIC_BASE_URL` | required with `NTFY_URL` | core address as the phone sees it, for the buttons |
+| `PUBLIC_BASE_URL` | required with `NTFY_URL` | address the phone buttons call: the panel, or the core on port 8081 |
 | `PANEL_URL` | empty | where the panel opens on the phone; a tap on a notification opens the request there |
 | `PHOTOS_DIR` | `photos` | where camera photos are written |
 | `CAMERA_TOKENS` | empty | `cam-1:<token> cam-2:<token>`, one pair per camera, from `compose.yaml`; a camera with no token is left out |
@@ -89,10 +90,11 @@ reads anything back:
   one-time button token in `X-Action-Token` (one per request, single use, 7
   days, stored only as SHA-256)
 
-**Panel (`PANEL_ADDR`)**, behind the HTTPS entrance of the tailnet, which sets
+**Panel (`PANEL_SOCKET` or `PANEL_ADDR`)**, behind the HTTPS entrance of the tailnet, which sets
 `Tailscale-User-Login` on what it forwards. Every request needs that header
 equal to `TAILNET_LOGIN`. Names out of `PANEL_HOSTS`, other pages and writes
-without the panel's own `Origin` are refused.
+without the panel's own `Origin` are refused. The one exception is a phone
+button, which has no `Origin` and must have a good `X-Action-Token`.
 
 - `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
 - `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`

@@ -10,7 +10,7 @@ leaves its range. Design and decisions: RFC in issue #1.
 | `firmware/camera-node` | ESP32-CAM that takes one photo per hour and uploads it to the core |
 | `server/core` | `greenhouse-core` in Go: MQTT ingest, SQLite, rules, requests, HTTP API and the panel (`web/`, a PWA with no build step) |
 | `server/panel-test` | The panel in a real browser, against a simulated greenhouse |
-| `server/deploy` | Docker Compose stack: core, ntfy and, when there is none yet, an MQTT broker |
+| `server/deploy` | Docker Compose stack: core, ntfy and, in a file of its own, an MQTT broker |
 | `docs/` | Hardware wiring, calibration, phone setup |
 
 No secrets in this repo. Node credentials are entered through a configuration

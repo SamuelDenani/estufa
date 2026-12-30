@@ -1,0 +1,9 @@
+# Rules for stack-test.sh: a dry pot asks at once, so there is a notification.
+rules:
+  - id: soil_dry
+    metric: soil_pct
+    limit: min_soil_pct
+    direction: below
+    hysteresis: 5
+    for: 1s
+    text: "Solo seco no vaso {pot} ({value}%, mínimo {limit}%). Hora de regar."

@@ -1,0 +1,12 @@
+# A made up list, so CI can check the registration with only this allowed.
+domain: example.com
+secrets_projects:
+  shared: { id: 00000000-0000-0000-0000-000000000001, prefixed: true }
+apps:
+  estufa:
+    repo: someone/estufa
+    path: server/deploy
+    secrets_project: shared
+    allow:
+      lan_ports: [8081]
+      names: [homelab-web-estufa]

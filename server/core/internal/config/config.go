@@ -16,8 +16,12 @@ type Config struct {
 	MQTTPassword string
 	DBPath       string
 	HTTPAddr     string
-	// PanelAddr is where the panel listens. Publish it on the loopback only.
+	// PanelAddr is where the panel listens. Publish it on the loopback only,
+	// and know that other containers of the same network reach it too.
 	PanelAddr string
+	// PanelSocket is a unix socket for the panel, in place of PanelAddr. Only
+	// who has its folder gets in, so nobody else can write the login header.
+	PanelSocket string
 	// TailnetLogin is the one login the panel accepts. Empty refuses everyone.
 	TailnetLogin string
 	// PanelHosts are the names the panel answers to, besides *.ts.net.
@@ -50,6 +54,7 @@ func FromEnv() (Config, error) {
 		DBPath:       getenv("DB_PATH", "greenhouse.db"),
 		HTTPAddr:     getenv("HTTP_ADDR", ":8081"),
 		PanelAddr:    getenv("PANEL_ADDR", ":8082"),
+		PanelSocket:  os.Getenv("PANEL_SOCKET"),
 		TailnetLogin: os.Getenv("TAILNET_LOGIN"),
 		PanelHosts:   list(os.Getenv("PANEL_HOSTS")),
 		RulesPath:    os.Getenv("RULES_PATH"),

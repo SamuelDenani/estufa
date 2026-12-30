@@ -1,20 +1,20 @@
 # Requests on the phone (Samsung S25)
 
-The core pushes each new request to the ntfy server. The ntfy app
-shows it with two buttons: **Feito** (done) and **Ignorar** (dismiss). Each
-button calls the core over Tailscale with a one-time token, so a button works
-once and only for its own request. A tap on the notification opens the request in
-the panel, when `PANEL_URL` is set.
+The core pushes each new request to the ntfy server. The ntfy app shows it with
+two buttons: **Feito** (done) and **Ignorar** (dismiss). Each button calls the
+address of the panel over Tailscale with a one-time token, so it works once and
+only for its own request. A tap on the notification opens the request in the
+panel, when `PANEL_URL` is set.
 
 ## Once
 
 1. Install Tailscale on the phone and sign in to the same tailnet as the server.
-   Check that the phone opens `http://<server>.<tailnet>.ts.net:8090` in the
+   Check that the phone opens the ntfy address, `NTFY_BASE_URL`, in the
    browser.
 2. Install **ntfy** from the Play Store (or F-Droid).
 3. In ntfy: **Settings → Manage users → Add user**
    - Service URL: the `NTFY_BASE_URL` of the deploy, for example
-     `http://server.tailnet-name.ts.net:8090`
+     `https://ntfy.example.com`
    - Username: `phone`
    - Password: the plain password whose hash is `NTFY_PHONE_PASSWORD_HASH`
 4. Back on the main screen: **+ → Subscribe to topic**

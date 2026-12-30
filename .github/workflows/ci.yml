@@ -116,6 +116,28 @@ jobs:
           path: /tmp/panel-shots
           retention-days: 7
 
+  registration:
+    name: registration (homelab check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: SamuelDenani/homelab
+          ref: 0d72f6a97aa3eb57cd5de20f54be8d2108c9ea79
+          path: .homelab
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .homelab/go.mod
+          cache-dependency-path: .homelab/go.sum
+      - name: Build the tool
+        run: go build -C .homelab -o /tmp/homelab ./cmd/homelab
+      - name: Check compose.yaml with only what it needs allowed
+        working-directory: server/deploy
+        run: |
+          /tmp/homelab check --apps test/homelab/apps.yaml
+          /tmp/homelab check . --apps test/homelab/apps.yaml --app estufa
+
   deploy:
     name: deploy (broker ACL and core image)
     runs-on: ubuntu-latest
@@ -131,7 +153,9 @@ jobs:
         run: server/deploy/test/acl-test.sh
       - name: The stack runs beside a broker of someone else
         run: server/deploy/test/stack-test.sh
-      - name: The broker profile starts one of its own
+      - name: The panel on a port, with no entrance for a socket
+        run: server/deploy/test/stack-test.sh port
+      - name: The stack with a broker of its own
         run: server/deploy/test/stack-test.sh broker
       - name: Logs
         if: failure()

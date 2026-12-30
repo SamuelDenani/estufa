@@ -1,5 +1,7 @@
-# Greenhouse stack. It uses an MQTT broker that already runs somewhere else;
-# the `broker` profile brings one along for a machine that has none.
+# Greenhouse stack, for a machine whose HTTPS entrance reaches the panel by a
+# socket and that already runs an MQTT broker. Two more files change that:
+#   compose.port.yaml     the panel on a port of the loopback, with no such entrance
+#   compose.broker.yaml   brings a broker along
 # Start it with ./up.sh, which gets the secrets from Bitwarden Secrets Manager.
 # LAN and tailnet only: never forward these ports on the router.
 name: estufa
@@ -9,7 +11,7 @@ x-homelab:
   version: 1
   title: Estufa
   about: Como a planta está e o que ela pede
-  web: { service: greenhouse-core, host: estufa, port: 8082 }
+  web: { service: greenhouse-core, host: estufa, socket: web.sock }
   secrets:
     - MQTT_PASSWORD_CORE
     - NTFY_CORE_TOKEN
@@ -17,13 +19,11 @@ x-homelab:
     - NTFY_PHONE_PASSWORD_HASH
   optional_secrets:
     - CAMERA_TOKEN_CAM_1
-    - MQTT_PASSWORD_BENCH_1 # only read by the broker of the profile
   config:
     - TAILNET_LOGIN
     - NTFY_BASE_URL
     - CORE_PUBLIC_BASE_URL
   optional_config:
-    - COMPOSE_PROFILES
     - MQTT_URL
     - PANEL_HOSTS
     - PANEL_URL
@@ -49,7 +49,9 @@ services:
       NTFY_URL: http://ntfy:80
       NTFY_TOPIC: greenhouse
       NTFY_TOKEN: ${NTFY_CORE_TOKEN:?start the stack with up.sh}
-      PANEL_ADDR: ":8082"
+      # The panel trusts the login header of the entrance, and any container of
+      # this network reaches every port of the core. So it has no port at all.
+      PANEL_SOCKET: /run/homelab/web.sock
       TAILNET_LOGIN: ${TAILNET_LOGIN:?set the tailnet login that opens the panel}
       PANEL_HOSTS: ${PANEL_HOSTS:-}
       PANEL_URL: ${PANEL_URL:-}
@@ -58,10 +60,8 @@ services:
       TZ: America/Sao_Paulo
     ports:
       - "8081:8081"
-      # The panel trusts the login header of the HTTPS entrance in front of it, so
-      # nothing but this machine may reach the port.
-      - "127.0.0.1:8082:8082"
     volumes:
+      - web:/run/homelab
       - core-data:/data
       - core-photos:/photos
     read_only: true
@@ -95,7 +95,8 @@ services:
       NTFY_AUTH_TOKENS: "core:${NTFY_CORE_TOKEN:?start the stack with up.sh}:greenhouse-core"
       NTFY_ENABLE_LOGIN: "true"
     ports:
-      - "8090:80"
+      # The phone comes through the HTTPS entrance too.
+      - "127.0.0.1:8090:80"
     volumes:
       - ntfy-cache:/var/cache/ntfy
     tmpfs:
@@ -107,33 +108,10 @@ services:
       start_interval: 1s
     mem_limit: 96m
 
-  # Off unless asked: COMPOSE_PROFILES=broker with MQTT_URL=tcp://mosquitto:1883.
-  mosquitto:
-    profiles: [broker]
-    image: eclipse-mosquitto:2.0.22
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
-    environment:
-      # One name:password pair per node, separated by spaces.
-      MQTT_USERS: "greenhouse-core:${MQTT_PASSWORD_CORE:-} bench-1:${MQTT_PASSWORD_BENCH_1:-}"
-    ports:
-      - "1883:1883"
-    volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/acl:/mosquitto/config/acl:ro
-      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
-      - mosquitto-data:/mosquitto/data
-    tmpfs:
-      - /run/mosquitto:mode=0700
-    healthcheck:
-      test: ["CMD-SHELL", "netstat -ltn | grep -q ':1883 '"]
-      interval: 30s
-      start_period: 10s
-      start_interval: 1s
-    mem_limit: 64m
-
 volumes:
-  mosquitto-data:
+  # Whoever mounts it is let into the panel. A fixed name, for the entrance to find.
+  web:
+    name: homelab-web-estufa
   ntfy-cache:
   core-data:
   core-photos:

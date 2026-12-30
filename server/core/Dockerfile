@@ -11,8 +11,8 @@ RUN GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 core \
-    && mkdir -p /data /photos && chown core:core /data /photos
+    && mkdir -p /data /photos /run/homelab && chown core:core /data /photos /run/homelab
 COPY --from=build /out/greenhouse-core /usr/local/bin/greenhouse-core
 USER core
-EXPOSE 8081 8082
+EXPOSE 8081
 ENTRYPOINT ["/usr/local/bin/greenhouse-core"]
