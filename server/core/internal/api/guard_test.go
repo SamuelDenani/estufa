@@ -157,6 +157,7 @@ func TestPanelRefusesOtherPages(t *testing.T) {
 		{"write with no origin", "POST", "/api/requests/1/done", map[string]string{"Host": host}, 403},
 		{"write from another site", "POST", "/api/requests/1/done", map[string]string{"Host": host, "Origin": "https://evil.example"}, 403},
 		{"write from a sandboxed page", "POST", "/api/requests/1/done", map[string]string{"Host": host, "Origin": "null"}, 403},
+		{"profile with a token and no origin", "PUT", "/api/pots/1/profile", map[string]string{"Host": host, notify.ActionTokenHeader: "x"}, 403},
 		{"write from the panel", "POST", "/api/requests/1/done", map[string]string{"Host": host + ":443", "Origin": "https://" + host}, 200},
 	} {
 		c.headers[LoginHeader] = gardener
@@ -165,5 +166,54 @@ func TestPanelRefusesOtherPages(t *testing.T) {
 			body, _ := io.ReadAll(w.Body)
 			t.Errorf("%s: %d, want %d (%s)", c.name, w.Code, c.want, body)
 		}
+	}
+}
+
+// The phone buttons call the address of the panel, through the entrance. The
+// ntfy app sends no Origin, and the one-time token is what it has.
+func TestPhoneButtonAtThePanel(t *testing.T) {
+	const host = "greenhouse.example.com"
+	const path = "/api/requests/1/done"
+	server, button, _ := greenhouse(t)
+	panel := server.PanelHandler(testGuard)
+	press := func(headers map[string]string) int {
+		all := map[string]string{"Host": host, LoginHeader: gardener, notify.ActionTokenHeader: button}
+		for k, v := range headers {
+			all[k] = v
+		}
+		return do(t, panel, http.MethodPost, path, all, nil).Code
+	}
+	for _, c := range []struct {
+		name    string
+		headers map[string]string
+		want    int
+	}{
+		{"wrong token", map[string]string{notify.ActionTokenHeader: "nope"}, 401},
+		{"wrong token from the panel page", map[string]string{notify.ActionTokenHeader: "nope", "Origin": "https://" + host}, 401},
+		{"empty token", map[string]string{notify.ActionTokenHeader: ""}, 403},
+		{"empty token from the panel page", map[string]string{notify.ActionTokenHeader: "", "Origin": "https://" + host}, 401},
+		{"good token from another site", map[string]string{"Origin": "https://evil.example"}, 403},
+		{"good token from a sandboxed page", map[string]string{"Origin": "null"}, 403},
+		{"good token with an empty origin", map[string]string{"Origin": ""}, 403},
+		{"good token and no login", map[string]string{LoginHeader: ""}, 403},
+		{"good token at another name", map[string]string{"Host": "evil.example"}, 403},
+	} {
+		if got := press(c.headers); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	// None of those spent the token.
+	if got := press(nil); got != http.StatusOK {
+		t.Errorf("good token: %d", got)
+	}
+	if got := press(nil); got != http.StatusUnauthorized {
+		t.Errorf("good token, second time: %d", got)
+	}
+
+	server, button, _ = greenhouse(t)
+	server.Tokens = nil // no ntfy, so no token is good
+	panel = server.PanelHandler(testGuard)
+	if got := press(nil); got != http.StatusUnauthorized {
+		t.Errorf("token with no ntfy: %d", got)
 	}
 }

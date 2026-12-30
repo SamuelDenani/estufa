@@ -1,0 +1,37 @@
+# An MQTT broker of its own, for a machine that has none. Use it after
+# compose.yaml:
+#   COMPOSE_FILE=compose.yaml:compose.broker.yaml ./up.sh
+
+# Secrets that only this file reads. up.sh looks for them too.
+x-secrets: [MQTT_PASSWORD_BENCH_1]
+
+services:
+  greenhouse-core:
+    environment:
+      MQTT_URL: tcp://mosquitto:1883
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      # One name:password pair per node, separated by spaces.
+      MQTT_USERS: "greenhouse-core:${MQTT_PASSWORD_CORE:-} bench-1:${MQTT_PASSWORD_BENCH_1:-}"
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    tmpfs:
+      - /run/mosquitto:mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "netstat -ltn | grep -q ':1883 '"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 1s
+    mem_limit: 64m
+
+volumes:
+  mosquitto-data:

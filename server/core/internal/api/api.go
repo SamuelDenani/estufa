@@ -63,8 +63,8 @@ func (s *Server) PanelHandler(guard Guard) http.Handler {
 	}
 	if s.Rules != nil {
 		mux.HandleFunc("GET /api/requests", s.listRequests)
-		mux.HandleFunc("POST /api/requests/{id}/done", s.closeRequest(rules.StateDone))
-		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.closeRequest(rules.StateDismissed))
+		mux.HandleFunc("POST /api/requests/{id}/done", s.answer(rules.StateDone))
+		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.answer(rules.StateDismissed))
 		mux.HandleFunc("GET /api/pots", s.listPots)
 		mux.HandleFunc("PUT /api/pots/{id}/profile", s.setPotProfile)
 		mux.HandleFunc("GET /api/profiles", s.listProfiles)
@@ -116,9 +116,16 @@ func (s *Server) listRequests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"requests": list})
 }
 
-// closeRequest marks a request done or dismissed, for the panel.
-func (s *Server) closeRequest(state string) http.HandlerFunc {
+// answer marks a request done or dismissed at the address of the panel, which
+// the phone buttons use too. Whoever shows a token must show a good one, login
+// or not.
+func (s *Server) answer(state string) http.HandlerFunc {
+	button := s.pressButton(state)
 	return func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values(notify.ActionTokenHeader)) > 0 {
+			button(w, r)
+			return
+		}
 		if id, ok := pathID(w, r); ok {
 			s.finishClose(w, r, id, state)
 		}
@@ -131,6 +138,10 @@ func (s *Server) pressButton(state string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
+			return
+		}
+		if s.Tokens == nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		valid, err := s.Tokens.Consume(r.Context(), id, r.Header.Get(notify.ActionTokenHeader), s.Now())

@@ -6,10 +6,11 @@
 # Env:   BWS_ACCESS_TOKEN  machine account token (typed when it is not set)
 #        BWS_PROJECT_ID    id of the project that holds the secrets
 #
-# The names it looks for are the ones in the x-homelab block of compose.yaml,
-# as they are or with ESTUFA__ in front, for a project shared by several apps.
+# The names it looks for are the ones in the x-homelab block of compose.yaml
+# and in x-secrets of the other files, as they are or with ESTUFA__ in front, for a project shared by several apps.
 # Settings that are not secret come from the shell or from .env, which compose
-# reads by itself (see .env.example).
+# reads by itself (see .env.example). COMPOSE_FILE, there or in the shell, adds
+# compose.port.yaml or compose.broker.yaml.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -19,7 +20,7 @@ for bin in docker bws jq; do
 done
 
 names=$(docker compose config --no-interpolate --format json |
-  jq -r '."x-homelab" | (.secrets + .optional_secrets)[]')
+  jq -r '(."x-homelab" | .secrets + .optional_secrets) + (."x-secrets" // []) | .[]')
 
 if [ -f .env ]; then
   while IFS= read -r name; do

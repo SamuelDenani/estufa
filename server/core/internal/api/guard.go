@@ -4,14 +4,18 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 )
 
 // LoginHeader is set by the HTTPS entrance of the tailnet on every request it
 // forwards, in place of whatever the client sent. It means nothing on a port
-// that can be reached without going through that entrance, so the panel
-// listens on the loopback only.
+// that can be reached without going through that entrance, and other containers
+// reach every port of this one, so behind the homelab the panel listens on a
+// socket that only the entrance has.
 const LoginHeader = "Tailscale-User-Login"
 
 // Guard decides who sees the panel.
@@ -35,6 +39,9 @@ func (g Guard) refuse(r *http.Request) string {
 	// The entrance adds the login to every request of the browser, also to the
 	// ones another site makes it send.
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if phoneButton(r) {
+			return ""
+		}
 		if !sameHost(r.Header.Get("Origin"), r.Host) {
 			return "writes come from the panel itself"
 		}
@@ -49,6 +56,16 @@ func (g Guard) refuse(r *http.Request) string {
 		return ""
 	}
 	return "requests from another page are refused"
+}
+
+var buttonPath = regexp.MustCompile(`^/api/requests/[0-9]+/(done|dismiss)$`)
+
+// phoneButton is a write from the ntfy app, which is no browser and sends no
+// Origin. A browser always sends one, so no page passes for it. It only gets
+// past the origin check: the handler still wants the one-time token.
+func phoneButton(r *http.Request) bool {
+	return r.Method == http.MethodPost && buttonPath.MatchString(r.URL.Path) &&
+		len(r.Header.Values("Origin")) == 0 && r.Header.Get(notify.ActionTokenHeader) != ""
 }
 
 func (g Guard) hostAllowed(host string) bool {
