@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SamuelDenani/estufa/server/core/internal/events"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
 	"github.com/SamuelDenani/estufa/server/core/internal/telemetry"
 )
@@ -28,6 +29,19 @@ type Handler struct {
 	Log      *slog.Logger
 	Now      func() time.Time
 	Listener Listener
+	Events   *events.Hub
+}
+
+// readingEvent and nodeEvent are what an open screen gets.
+type readingEvent struct {
+	NodeID string             `json:"node_id"`
+	TS     time.Time          `json:"ts"`
+	Values map[string]float64 `json:"values"`
+}
+
+type nodeEvent struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
 }
 
 // nodeFromTopic returns <node_id> for greenhouse/<node_id>/<kind>.
@@ -74,6 +88,7 @@ func (h *Handler) handleTelemetry(ctx context.Context, topic string, payload []b
 		h.Log.Error("telemetry not stored", "node", nodeID, "err", err)
 		return
 	}
+	h.Events.Publish(events.Reading, readingEvent{NodeID: nodeID, TS: r.TS.UTC(), Values: r.Values})
 	if h.Listener != nil {
 		if err := h.Listener.OnReading(ctx, r); err != nil {
 			h.Log.Error("rules failed", "node", nodeID, "err", err)
@@ -94,5 +109,7 @@ func (h *Handler) handleStatus(ctx context.Context, topic string, payload []byte
 	}
 	if err := h.Store.SetNodeStatus(ctx, nodeID, status, h.Now().UTC()); err != nil {
 		h.Log.Error("status not stored", "node", nodeID, "err", err)
+		return
 	}
+	h.Events.Publish(events.Node, nodeEvent{ID: nodeID, Status: status})
 }

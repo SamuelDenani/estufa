@@ -33,7 +33,7 @@ func TestUploadWritesFileAndRow(t *testing.T) {
 	if err != nil || len(data) != len(jpeg) {
 		t.Fatalf("file: %v", err)
 	}
-	list, _ := s.List(ctx, "cam-1", 10)
+	list, _ := s.List(ctx, "cam-1", 0, 10)
 	if len(list) != 1 || !list[0].TS.Equal(t0.Add(-time.Minute)) {
 		t.Fatalf("rows = %+v", list)
 	}
@@ -88,7 +88,7 @@ func TestRetentionDeletesOlderThan30Days(t *testing.T) {
 			t.Errorf("kept file missing: %v", err)
 		}
 	}
-	list, _ := s.List(ctx, "", 10)
+	list, _ := s.List(ctx, "", 0, 10)
 	if len(list) != 2 {
 		t.Errorf("rows = %d", len(list))
 	}

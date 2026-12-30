@@ -102,25 +102,30 @@ func (s *Store) Save(ctx context.Context, nodeID, token string, nodeTS, arrival 
 		os.Remove(tmp)
 		return Photo{}, err
 	}
-	res, err := s.DB.ExecContext(ctx, `
+	var id int64
+	if err := s.DB.QueryRowContext(ctx, `
 		INSERT INTO photos(node_id, ts, path) VALUES (?, ?, ?)
-		ON CONFLICT(path) DO UPDATE SET ts = excluded.ts`, nodeID, ts.Unix(), rel)
-	if err != nil {
+		ON CONFLICT(path) DO UPDATE SET ts = excluded.ts RETURNING id`, nodeID, ts.Unix(), rel).Scan(&id); err != nil {
 		return Photo{}, err
 	}
-	id, _ := res.LastInsertId()
 	return Photo{ID: id, NodeID: nodeID, TS: ts, Path: rel}, nil
 }
 
-// List returns the newest photos, optionally for one node.
-func (s *Store) List(ctx context.Context, nodeID string, limit int) ([]Photo, error) {
-	query := `SELECT id, node_id, ts, path FROM photos`
+// List returns photos, newest first, optionally for one node and older than
+// the photo with id before (0 starts at the newest).
+func (s *Store) List(ctx context.Context, nodeID string, before int64, limit int) ([]Photo, error) {
+	query := `SELECT id, node_id, ts, path FROM photos WHERE 1 = 1`
 	var args []any
 	if nodeID != "" {
-		query += ` WHERE node_id = ?`
+		query += ` AND node_id = ?`
 		args = append(args, nodeID)
 	}
-	query += ` ORDER BY ts DESC LIMIT ?`
+	if before > 0 {
+		// Two cameras can share a second, so the id breaks the tie.
+		query += ` AND (ts, id) < (SELECT ts, id FROM photos WHERE id = ?)`
+		args = append(args, before)
+	}
+	query += ` ORDER BY ts DESC, id DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := s.DB.QueryContext(ctx, query, args...)
 	if err != nil {

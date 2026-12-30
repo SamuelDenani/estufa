@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/SamuelDenani/estufa/server/core/internal/api"
 	"github.com/SamuelDenani/estufa/server/core/internal/config"
+	"github.com/SamuelDenani/estufa/server/core/internal/events"
 	"github.com/SamuelDenani/estufa/server/core/internal/ingest"
 	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 	"github.com/SamuelDenani/estufa/server/core/internal/photos"
@@ -50,7 +52,8 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	engine := &rules.Engine{DB: st.DB(), Rules: ruleSet, Log: log}
+	hub := &events.Hub{}
+	engine := &rules.Engine{DB: st.DB(), Rules: ruleSet, Log: log, Events: hub}
 	tokens := &notify.Tokens{DB: st.DB()}
 	if cfg.NTFYURL != "" {
 		engine.Notifier = &notify.Ntfy{URL: cfg.NTFYURL, Topic: cfg.NTFYTopic, Token: cfg.NTFYToken,
@@ -59,7 +62,7 @@ func run(log *slog.Logger) error {
 		log.Warn("NTFY_URL not set, phone notifications are off")
 	}
 
-	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now, Listener: engine}
+	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now, Listener: engine, Events: hub}
 	client, err := ingest.Connect(ctx, ingest.MQTTConfig{
 		URL: cfg.MQTTURL, Username: cfg.MQTTUsername, Password: cfg.MQTTPassword, ClientID: "greenhouse-core",
 	}, handler)
@@ -79,8 +82,10 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens, Photos: photoStore}).Handler(),
+		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens, Photos: photoStore, Events: hub}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Ends the open event streams on shutdown, which would otherwise wait for them.
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 	go func() {
 		<-ctx.Done()
