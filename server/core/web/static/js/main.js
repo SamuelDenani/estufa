@@ -63,7 +63,7 @@ addEventListener('popstate', () => show());
 watch(() => {
   const text = {
     connecting: 'Conectando',
-    live: 'Ao vivo',
+    live: 'Conectado',
     offline: state.at ? `Sem conexão. Dados ${from(new Date(state.at))}` : 'Sem conexão',
     refused: 'Sem acesso',
   }[state.link];

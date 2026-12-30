@@ -1,7 +1,7 @@
 // The past of each reading, one under the other so the hours line up.
 import { Offline, read } from './api.js';
 import { chart, moment } from './chart.js';
-import { h } from './dom.js';
+import { h, s } from './dom.js';
 import { amount, from as fromText, limits, METRICS, when } from './format.js';
 import { profile, state, watch } from './state.js';
 
@@ -24,7 +24,10 @@ export function history(box) {
     h('button', { type: 'button', 'data-range': id, onclick: () => pick(id) }, text)));
   const figures = h('div', { class: 'figures' });
   const asked = h('section', { class: 'requests' });
-  box.append(h('div', { class: 'headline' }, h('h1', {}, 'Histórico'), choices), old, figures, asked);
+  const legend = h('p', { class: 'legend' },
+    h('span', {}, s('svg', { viewBox: '0 0 18 14', 'aria-hidden': 'true' }, s('rect', { class: 'band', width: 18, height: 14 })), 'o que a planta gosta'),
+    h('span', {}, s('svg', { viewBox: '0 0 18 14', 'aria-hidden': 'true' }, s('g', { class: 'mark' }, s('path', { d: 'M4 14V1h9v6H4' }))), 'ela pediu alguma coisa'));
+  box.append(h('div', { class: 'headline' }, h('h1', {}, 'Histórico'), choices), old, legend, figures, asked);
 
   function pick(id) {
     chosen = ranges.find(([r]) => r === id);
@@ -145,6 +148,7 @@ export function history(box) {
   });
   resize.observe(figures);
   const stop = watch(() => {
+    legend.hidden = choices.hidden = state.ready && !state.pot;
     if (state.ready && !state.pot) figures.replaceChildren(h('p', { class: 'nothing' }, 'Nenhuma placa mandou leitura ainda.'));
     if (state.pot && loaded !== `${state.pot.id} ${state.pot.profile_id} ${chosen[0]}`) load();
   });

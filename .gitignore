@@ -16,3 +16,5 @@ data/
 .env*
 *.pem
 *.key
+# Panel test
+node_modules/

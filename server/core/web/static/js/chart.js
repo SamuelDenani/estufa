@@ -15,7 +15,7 @@ function niceStep(span) {
 // timeTicks puts the marks on round local hours or midnights.
 function timeTicks(from, to, width) {
   const HOUR = 3_600_000;
-  const room = Math.max(3, Math.floor(width / 84));
+  const room = Math.max(3, Math.floor(width / 62));
   const hours = [1, 2, 3, 6, 12, 24, 48, 96, 168, 336, 720, 1440, 2880, 8760].find((n) => (to - from) / (n * HOUR) <= room) ?? 17520;
   const ticks = [];
   const at = new Date(from);

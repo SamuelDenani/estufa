@@ -72,6 +72,7 @@ func (s *Server) PanelHandler(guard Guard) http.Handler {
 	if s.Photos != nil {
 		mux.HandleFunc("GET /api/photos", s.listPhotos)
 		mux.HandleFunc("GET /api/photos/{id}", s.getPhoto)
+		mux.HandleFunc("GET /api/photos/{id}/about", s.aboutPhoto)
 	}
 	mux.Handle("GET /", web.Handler())
 	return guard.Wrap(mux)
@@ -253,6 +254,25 @@ func (s *Server) listPhotos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"photos": list})
+}
+
+// aboutPhoto answers what the picture itself can't: when it was taken and
+// which ones come before and after it.
+func (s *Server) aboutPhoto(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	photo, older, newer, err := s.Photos.Neighbors(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "photo not found")
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"photo": photo, "older": older, "newer": newer})
 }
 
 func (s *Server) getPhoto(w http.ResponseWriter, r *http.Request) {

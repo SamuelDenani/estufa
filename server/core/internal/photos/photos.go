@@ -158,6 +158,32 @@ func (s *Store) Get(ctx context.Context, id int64) (Photo, string, error) {
 	return p, filepath.Join(s.Dir, p.Path), nil
 }
 
+// Neighbors returns a photo with the ones taken just before and just after it
+// by the same camera. Either is nil at the ends of the album.
+func (s *Store) Neighbors(ctx context.Context, id int64) (photo Photo, older, newer *Photo, err error) {
+	if photo, _, err = s.Get(ctx, id); err != nil {
+		return Photo{}, nil, nil, err
+	}
+	next := func(query string) (*Photo, error) {
+		var other int64
+		err := s.DB.QueryRowContext(ctx, query, photo.NodeID, photo.TS.Unix(), id).Scan(&other)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		p, _, err := s.Get(ctx, other)
+		return &p, err
+	}
+	older, err = next(`SELECT id FROM photos WHERE node_id = ? AND (ts, id) < (?, ?) ORDER BY ts DESC, id DESC LIMIT 1`)
+	if err != nil {
+		return Photo{}, nil, nil, err
+	}
+	newer, err = next(`SELECT id FROM photos WHERE node_id = ? AND (ts, id) > (?, ?) ORDER BY ts, id LIMIT 1`)
+	return photo, older, newer, err
+}
+
 // Prune deletes photos older than the retention window, file and row.
 func (s *Store) Prune(ctx context.Context, now time.Time) (int, error) {
 	cutoff := now.Add(-Retention).Unix()

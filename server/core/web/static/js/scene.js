@@ -101,28 +101,25 @@ export function scene() {
       s('pattern', { id: 'cut', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
         s('rect', { width: 5, height: 5, fill: '#eef1ee' }), s('path', { d: 'M0 0V5', stroke: '#17211b', 'stroke-width': 1.6 }))),
     s('path', { d: GLASS, fill: '#ffffff', 'fill-opacity': 0.34 }),
-    // thermometer, hung on the left bar
-    s('g', { class: 'thermometer' },
-      s('rect', { x: 77, y: 196, width: 20, height: 116, rx: 10, fill: '#ffffff', stroke: '#17211b', 'stroke-width': 1.6 }),
-      ...[0, 10, 20, 30, 40].map((t) => s('path', { d: `M91 ${290 - t * 2.05}h6`, stroke: '#17211b', 'stroke-width': 1.2 })),
-      s('circle', { cx: 87, cy: 299, r: 6, fill: '#a83a32' }),
-      keep('mercury', s('rect', { x: 85, width: 4, fill: '#a83a32' }))),
     // the soil, cut open
     s('path', { d: `M${200 - top} ${SOIL_TOP}Q200 ${SOIL_TOP - 7} ${200 + top} ${SOIL_TOP}L${200 + low} ${SOIL_BOTTOM}H${200 - low}Z`, fill: '#c3b09a' }),
     keep('wet', s('path', { fill: '#59422f' })),
-    s('g', { fill: 'none', stroke: '#efe7da', 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: 0.75 },
+    keep('roots', s('g', { fill: 'none', stroke: '#efe7da', 'stroke-width': 1.3, 'stroke-linecap': 'round', opacity: 0.75 },
       ...['M200 316C198 338 204 352 199 388', 'M199 330C188 344 178 352 166 380', 'M201 334C214 348 222 356 236 382',
         'M199 352C192 366 188 376 187 398', 'M200 356C208 370 212 384 214 402', 'M186 344C176 348 164 350 152 356', 'M216 349C228 352 238 354 247 362']
-        .map((d) => s('path', { d }))),
+        .map((d) => s('path', { d })))),
     s('g', { fill: '#a9afaa', stroke: '#17211b', 'stroke-width': 1 },
       ...[[152, 421, 8, 6], [168, 422, 9, 5], [186, 421, 8, 6], [204, 422, 10, 5], [222, 421, 8, 6], [239, 422, 8, 5]]
         .map(([cx, cy, rx, ry]) => s('ellipse', { cx, cy, rx, ry }))),
     // the wall of the pot, in section
     s('path', { d: 'M115 304H127L141 430H259L273 304H285L269 440H131Z', fill: 'url(#cut)', stroke: '#17211b', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }),
-    // what the plant likes, on the wall
-    keep('range', s('path', { fill: 'none', stroke: '#17211b', 'stroke-width': 2.4 })),
-    keep('level', s('path', { fill: '#17211b' })),
-    s('g', {}, ...fronds.map((f) => s('g', {}, f.leaves, f.stem))),
+    keep('plant', s('g', {}, ...fronds.map((f) => s('g', {}, f.leaves, f.stem)))),
+    // thermometer, hung on the left bar
+    s('g', { class: 'thermometer' },
+      s('rect', { x: 77, y: 212, width: 20, height: 100, rx: 10, fill: '#ffffff', stroke: '#17211b', 'stroke-width': 1.6 }),
+      ...[0, 10, 20, 30, 40].map((t) => s('path', { d: `M91 ${290 - t * 1.75}h6`, stroke: '#17211b', 'stroke-width': 1.2 })),
+      s('circle', { cx: 87, cy: 299, r: 6, fill: '#a83a32' }),
+      keep('mercury', s('rect', { x: 85, width: 4, fill: '#a83a32' }))),
     // glass: fog, drops, bars
     s('g', { 'clip-path': 'url(#glass)' },
       keep('fog', s('path', { fill: '#ffffff', 'fill-opacity': 0.3 })),
@@ -131,6 +128,9 @@ export function scene() {
     s('g', { fill: 'none', stroke: '#17211b', 'stroke-linejoin': 'round' },
       s('path', { d: 'M151 85V430M249 85V430M54 150H346', 'stroke-width': 1.6 }),
       s('path', { d: GLASS, 'stroke-width': 5 })),
+    // what the plant likes, beside the pot
+    keep('range', s('path', { fill: 'none', stroke: '#17211b', 'stroke-width': 3 })),
+    keep('level', s('path', { fill: '#17211b' })),
     s('path', { d: 'M192 50h16v-8h-16zM197 42h6V30h-6z', fill: '#17211b' }),
     s('path', { d: 'M38 430H362V452H38Z', fill: '#2c3a32' }),
     s('path', { d: 'M52 452h22v10H52zM326 452h22v10h-22z', fill: '#17211b' }));
@@ -158,10 +158,10 @@ export function scene() {
     }
     const y = soilY(v.soil);
     part.wet.setAttribute('d', wetSoil(y));
-    const edge = 200 + inner(y) + 15;
-    part.level.setAttribute('d', `M${edge} ${y}l9 -5v10z`);
-    part.mercury.setAttribute('y', 290 - clamp(v.temp, 0, 42) * 2.05);
-    part.mercury.setAttribute('height', clamp(v.temp, 0, 42) * 2.05 + 8);
+    const edge = 200 + inner(y) + 27;
+    part.level.setAttribute('d', `M${edge} ${y}l10 -5.5v11z`);
+    part.mercury.setAttribute('y', 290 - clamp(v.temp, 0, 42) * 1.75);
+    part.mercury.setAttribute('height', clamp(v.temp, 0, 42) * 1.75 + 8);
     const fog = clamp((v.rh - 25) / 75);
     part.fog.setAttribute('d', fogEdge(70 + fog * 330, 7));
     const wet = Math.round(clamp((v.rh - 35) / 60) * DROPS.length);
@@ -169,7 +169,8 @@ export function scene() {
   }
 
   // update moves the drawing to the values; a missing one keeps a neutral look.
-  function update({ soil, rh, temp, light, range }) {
+  function update({ planted, soil, rh, temp, light, range }) {
+    for (const el of [part.plant, part.roots]) el.setAttribute('visibility', planted ? 'visible' : 'hidden');
     const min = range?.min ?? 30;
     const target = {
       soil: soil ?? 0, rh: rh ?? 0, temp: temp ?? 0, light: light ?? 0.6,
@@ -180,9 +181,9 @@ export function scene() {
     if (range) {
       const a = soilY(range.min);
       const b = soilY(range.max);
-      const xa = 200 + inner(a) + 15;
-      const xb = 200 + inner(b) + 15;
-      part.range.setAttribute('d', `M${xa - 5} ${a}H${xa}L${xb} ${b}H${xb - 5}`);
+      const xa = 200 + inner(a) + 23;
+      const xb = 200 + inner(b) + 23;
+      part.range.setAttribute('d', `M${xa - 6} ${a}H${xa}L${xb} ${b}H${xb - 6}`);
     }
     cancelAnimationFrame(frame);
     const start = current;

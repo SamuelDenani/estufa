@@ -73,28 +73,22 @@ export function photo(box, id) {
     a.removeAttribute('aria-disabled');
   };
 
-  // The list comes newest first, so a page that starts just after this photo
-  // has it on top and the older one next.
   async function load() {
     try {
-      const [here, recent] = await Promise.all([
-        read(`photos-${id + 1}-2`, `/api/photos?limit=2&before=${id + 1}`),
-        read(`photos-${id + 15}-up`, `/api/photos?limit=15&before=${id + 15}`),
-      ]);
+      const { data } = await read(`photo-${id}`, `/api/photos/${id}/about`);
       if (gone) return;
-      const [p, previous] = here.data.photos;
-      if (p?.id !== id) {
-        title.textContent = 'Essa foto não existe';
-        return;
-      }
-      at = new Date(p.ts);
+      at = new Date(data.photo.ts);
       title.textContent = `${day(at)}, ${time(at)}`;
       image.alt = `Foto da planta, ${title.textContent}`;
-      turn(older, previous);
-      turn(newer, recent.data.photos.filter((r) => r.id > id).at(-1));
+      turn(older, data.older);
+      turn(newer, data.newer);
       readThen();
     } catch (error) {
-      if (gone || !(error instanceof Offline)) return;
+      if (gone) return;
+      if (!(error instanceof Offline)) {
+        title.textContent = 'Essa foto não existe mais';
+        return;
+      }
       said.hidden = false;
       said.textContent = 'Sem conexão. Os detalhes desta foto não estão guardados neste aparelho.';
     }

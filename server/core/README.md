@@ -79,7 +79,8 @@ without the panel's own `Origin` are refused.
 - `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
 - `GET /api/profiles`
 - `GET /api/photos?node_id=cam-1&before=<photo id>&limit=100`, newest first;
-  `GET /api/photos/{id}`
+  `GET /api/photos/{id}` is the picture and `GET /api/photos/{id}/about` says
+  when it was taken and which come before and after it
 - `GET /api/readings?node_id=bench-1&metric=soil_pct&from=&to=` (epoch
   seconds; the default is the last 24 h, and `from=0` is since the first
   reading): at most 400 points with `avg`, `min` and `max`. The bucket size

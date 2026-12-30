@@ -31,16 +31,24 @@ export function now(box, wanted) {
   const aside = h('div', { class: 'aside' });
   const last = h('section', { class: 'last', hidden: true });
   const taste = h('section', { class: 'taste', hidden: true });
-  aside.append(last, taste);
+  const waiting = h('p', { class: 'waiting', hidden: true }, 'Quando a placa dos sensores ligar, as leituras aparecem aqui sozinhas.');
+  aside.append(waiting, last, taste);
   box.append(h('div', { class: 'headline' }, title, pots), view.root, notes, aside);
 
   const open = new Map(); // request id -> note on the glass
   let showWanted = wanted;
+  let arrived = false;
 
   function draw() {
     if (!state.ready) {
       if (state.link === 'offline') title.textContent = 'Sem conexão, e nada guardado neste aparelho ainda';
       return;
+    }
+    if (wanted && !arrived) {
+      arrived = true;
+      const node = state.requests.find((r) => r.id === wanted)?.node_id;
+      const pot = state.pots.find((p) => p.node_id === node);
+      if (pot && pot.id !== state.pot?.id) return choosePot(pot.id);
     }
     const values = readings();
     const plant = profile();
@@ -50,13 +58,17 @@ export function now(box, wanted) {
     drawPots();
     for (const [metric, t] of Object.entries(tags)) t.update(values[metric], plant);
     const value = (metric) => values[metric]?.value;
+    // With no board yet it is an empty pot, waiting.
+    for (const t of Object.values(tags)) t.root.hidden = !seen;
+    waiting.hidden = Boolean(seen);
     view.update({
+      planted: Boolean(seen),
       soil: value('soil_pct'), rh: value('air_rh_pct'), temp: value('air_temp_c'),
       light: value('light_raw') === undefined ? undefined : value('light_raw') / LIGHT_SCALE,
       range: limits('soil_pct', plant),
     });
     if (value('soil_pct') !== undefined) tags.soil_pct.root.style.top = `${view.soilAt(value('soil_pct')) * 100}%`;
-    view.root.classList.toggle('stale', stale);
+    view.root.classList.toggle('stale', Boolean(seen) && stale);
 
     drawNotes();
     const mine = pending();
@@ -84,7 +96,7 @@ export function now(box, wanted) {
     if (pots.hidden) return;
     pots.replaceChildren(...state.pots.map((pot) => h('button', {
       type: 'button', 'aria-pressed': String(pot.id === state.pot?.id), onclick: () => choosePot(pot.id),
-    }, `Vaso ${pot.id}`)));
+    }, `Vaso ${pot.id}`, state.requests.some((r) => r.state === 'open' && r.node_id === pot.node_id) && h('small', {}, 'pediu'))));
   }
 
   function drawNotes() {
