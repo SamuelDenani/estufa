@@ -54,12 +54,14 @@ func TestIngestThroughBrokerShowsInStatus(t *testing.T) {
 		t.Fatal(tok.Error())
 	}
 
-	srv := httptest.NewServer((&api.Server{Store: st, Log: testutil.Logger(t)}).Handler())
+	srv := httptest.NewServer((&api.Server{Store: st, Log: testutil.Logger(t), APIToken: "secret"}).Handler())
 	defer srv.Close()
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		res, err := http.Get(srv.URL + "/api/status")
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/status", nil)
+		req.Header.Set("Authorization", "Bearer secret")
+		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}

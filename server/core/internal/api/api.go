@@ -24,7 +24,8 @@ type Server struct {
 	Store *store.Store
 	Rules *rules.Engine
 	Log   *slog.Logger
-	// APIToken guards every write. Empty means writes are refused.
+	// APIToken guards every read and write that has no credential of its own.
+	// Empty means they are all refused.
 	APIToken string
 	// Tokens checks the one-time tokens of the phone buttons.
 	Tokens *notify.Tokens
@@ -32,7 +33,10 @@ type Server struct {
 	Now    func() time.Time
 }
 
-// Handler returns the router.
+// Handler returns the router. Only /healthz answers without a credential:
+// readings and photos of the inside of the house are not for everyone on the
+// Wi-Fi. A camera-node uploads with its own token and a phone button closes its
+// own request with a one-time token.
 func (s *Server) Handler() http.Handler {
 	if s.Now == nil {
 		s.Now = time.Now
@@ -41,19 +45,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("GET /api/status", s.status)
+	mux.HandleFunc("GET /api/status", s.requireToken(s.status))
 	if s.Rules != nil {
-		mux.HandleFunc("GET /api/requests", s.listRequests)
+		mux.HandleFunc("GET /api/requests", s.requireToken(s.listRequests))
 		mux.HandleFunc("POST /api/requests/{id}/done", s.closeRequest(rules.StateDone))
 		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.closeRequest(rules.StateDismissed))
-		mux.HandleFunc("GET /api/pots", s.listPots)
+		mux.HandleFunc("GET /api/pots", s.requireToken(s.listPots))
 		mux.HandleFunc("PUT /api/pots/{id}/profile", s.requireToken(s.setPotProfile))
-		mux.HandleFunc("GET /api/profiles", s.listProfiles)
+		mux.HandleFunc("GET /api/profiles", s.requireToken(s.listProfiles))
 	}
 	if s.Photos != nil {
 		mux.HandleFunc("POST /api/photos", s.uploadPhoto)
-		mux.HandleFunc("GET /api/photos", s.listPhotos)
-		mux.HandleFunc("GET /api/photos/{id}", s.getPhoto)
+		mux.HandleFunc("GET /api/photos", s.requireToken(s.listPhotos))
+		mux.HandleFunc("GET /api/photos/{id}", s.requireToken(s.getPhoto))
 	}
 	return mux
 }
