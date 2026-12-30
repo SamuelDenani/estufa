@@ -8,11 +8,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/SamuelDenani/estufa/server/core/internal/events"
 	"github.com/SamuelDenani/estufa/server/core/internal/notify"
 	"github.com/SamuelDenani/estufa/server/core/internal/photos"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
@@ -30,6 +32,7 @@ type Server struct {
 	// Tokens checks the one-time tokens of the phone buttons.
 	Tokens *notify.Tokens
 	Photos *photos.Store
+	Events *events.Hub
 	Now    func() time.Time
 }
 
@@ -46,6 +49,10 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /api/status", s.requireToken(s.status))
+	mux.HandleFunc("GET /api/readings", s.requireToken(s.readings))
+	if s.Events != nil {
+		mux.HandleFunc("GET /api/events", s.requireToken(s.events))
+	}
 	if s.Rules != nil {
 		mux.HandleFunc("GET /api/requests", s.requireToken(s.listRequests))
 		mux.HandleFunc("POST /api/requests/{id}/done", s.closeRequest(rules.StateDone))
@@ -227,12 +234,22 @@ func (s *Server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(w, err)
 	default:
+		s.Events.Publish(events.Photo, photo)
 		writeJSON(w, http.StatusCreated, photo)
 	}
 }
 
+// listPhotos serves GET /api/photos?node_id=&before=<photo id>&limit=, newest
+// first.
 func (s *Server) listPhotos(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Photos.List(r.Context(), r.URL.Query().Get("node_id"), 100)
+	q := r.URL.Query()
+	before, okBefore := number(q.Get("before"), 0, 1, math.MaxInt64)
+	limit, okLimit := number(q.Get("limit"), 100, 1, 200)
+	if !okBefore || !okLimit {
+		writeError(w, http.StatusBadRequest, "before must be a photo id and limit from 1 to 200")
+		return
+	}
+	list, err := s.Photos.List(r.Context(), q.Get("node_id"), before, int(limit))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -255,7 +272,17 @@ func (s *Server) getPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
+	// A photo never changes, and the core forgets it after a month too.
+	w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
 	http.ServeFile(w, r, path)
+}
+
+func number(raw string, fallback, low, high int64) (int64, bool) {
+	if raw == "" {
+		return fallback, true
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	return n, err == nil && n >= low && n <= high
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {

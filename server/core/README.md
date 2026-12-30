@@ -67,7 +67,15 @@ camera, and the phone buttons, which take a one-time token.
 - `GET /api/profiles`
 - `POST /api/photos?node_id=cam-1&ts=<epoch s>`: raw JPEG body,
   `Authorization: Bearer <camera token>`, up to 2 MB
-- `GET /api/photos?node_id=cam-1`, `GET /api/photos/{id}`
+- `GET /api/photos?node_id=cam-1&before=<photo id>&limit=100`, newest first;
+  `GET /api/photos/{id}`
+- `GET /api/readings?node_id=bench-1&metric=soil_pct&from=&to=` (epoch
+  seconds; the default is the last 24 h, and `from=0` is since the first
+  reading): at most 400 points with `avg`, `min` and `max`. The bucket size
+  (`step_s`) grows with the range, and older days come from `readings_hourly`.
+- `GET /api/events`: server-sent events `reading`, `node`, `request` and
+  `photo`, sent after the commit, plus `ready` on connect. It keeps no history:
+  read the state again after each reconnect.
 
 Photos older than 30 days are deleted by the same daily job that folds the
 readings.

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SamuelDenani/estufa/server/core/internal/events"
 	"github.com/SamuelDenani/estufa/server/core/internal/telemetry"
 )
 
@@ -43,6 +44,7 @@ type Engine struct {
 	Rules    []Rule
 	Log      *slog.Logger
 	Notifier Notifier
+	Events   *events.Hub
 
 	mu sync.Mutex
 }
@@ -224,6 +226,7 @@ func (e *Engine) OnReading(ctx context.Context, r telemetry.Reading) error {
 	}
 
 	var opened []Request
+	var closed []int64
 	for _, rule := range e.Rules {
 		switch rule.Kind {
 		case KindSilence:
@@ -236,31 +239,37 @@ func (e *Engine) OnReading(ctx context.Context, r telemetry.Reading) error {
 				if err := closeRequest(ctx, tx, id, StateDone, r.TS); err != nil {
 					return err
 				}
+				closed = append(closed, id)
 			}
 			if err := saveState(ctx, tx, rule.ID, r.NodeID, ruleState{}); err != nil {
 				return err
 			}
 		case KindRange:
-			req, err := e.evalRange(ctx, tx, rule, pot, profile, r)
+			req, closedID, err := e.evalRange(ctx, tx, rule, pot, profile, r)
 			if err != nil {
 				return fmt.Errorf("rule %s: %w", rule.ID, err)
 			}
 			if req != nil {
 				opened = append(opened, *req)
 			}
+			if closedID != 0 {
+				closed = append(closed, closedID)
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	e.announceClosed(ctx, closed)
 	e.notify(ctx, opened)
 	return nil
 }
 
-func (e *Engine) evalRange(ctx context.Context, tx *sql.Tx, rule Rule, pot Pot, profile Profile, r telemetry.Reading) (*Request, error) {
+// evalRange returns the request it opened, or the id of the one it closed.
+func (e *Engine) evalRange(ctx context.Context, tx *sql.Tx, rule Rule, pot Pot, profile Profile, r telemetry.Reading) (opened *Request, closed int64, err error) {
 	value, ok := r.Values[rule.Metric]
 	if !ok {
-		return nil, nil
+		return nil, 0, nil
 	}
 	limit, _ := profile.field(rule.Limit)
 
@@ -275,43 +284,43 @@ func (e *Engine) evalRange(ctx context.Context, tx *sql.Tx, rule Rule, pot Pot, 
 
 	st, err := loadState(ctx, tx, rule.ID, r.NodeID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	openID, isOpen, err := openRequestID(ctx, tx, rule.ID, r.NodeID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if back {
 		if isOpen {
 			if err := closeRequest(ctx, tx, openID, StateDone, r.TS); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 		}
-		return nil, saveState(ctx, tx, rule.ID, r.NodeID, ruleState{})
+		return nil, openID, saveState(ctx, tx, rule.ID, r.NodeID, ruleState{})
 	}
 	if isOpen {
-		return nil, nil
+		return nil, 0, nil
 	}
 	if !out {
 		// Between the limit and limit plus hysteresis: not asking, but the
 		// "for" timer restarts.
 		st.outSince = nil
-		return nil, saveState(ctx, tx, rule.ID, r.NodeID, st)
+		return nil, 0, saveState(ctx, tx, rule.ID, r.NodeID, st)
 	}
 	if st.outSince == nil {
 		t := r.TS
 		st.outSince = &t
-		return nil, saveState(ctx, tx, rule.ID, r.NodeID, st)
+		return nil, 0, saveState(ctx, tx, rule.ID, r.NodeID, st)
 	}
 	if st.suppressed || r.TS.Sub(*st.outSince) < rule.For {
-		return nil, nil
+		return nil, 0, nil
 	}
 	req, err := insertRequest(ctx, tx, rule.ID, r.NodeID, render(rule.Text, pot, r.NodeID, value, limit), r.TS)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return &req, nil
+	return &req, 0, nil
 }
 
 // CheckSilence opens a request for every node not heard from for longer than
@@ -387,8 +396,22 @@ func (e *Engine) CheckSilence(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// announceClosed tells open screens about requests that closed by themselves.
+// Call it after the commit.
+func (e *Engine) announceClosed(ctx context.Context, ids []int64) {
+	for _, id := range ids {
+		r, err := getRequest(ctx, e.DB, id)
+		if err != nil {
+			e.Log.Error("closed request not announced", "id", id, "err", err)
+			continue
+		}
+		e.Events.Publish(events.Request, r)
+	}
+}
+
 func (e *Engine) notify(ctx context.Context, opened []Request) {
 	for _, r := range opened {
+		e.Events.Publish(events.Request, r)
 		e.Log.Info("request opened", "id", r.ID, "rule", r.Rule, "node", r.NodeID)
 		if e.Notifier == nil {
 			continue
@@ -440,6 +463,7 @@ func (e *Engine) Close(ctx context.Context, id int64, state string, at time.Time
 	}
 	closed := at.UTC()
 	req.State, req.ClosedAt = state, &closed
+	e.Events.Publish(events.Request, req)
 	return req, nil
 }
 
