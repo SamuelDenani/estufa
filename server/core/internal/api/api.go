@@ -18,6 +18,7 @@ import (
 	"github.com/SamuelDenani/estufa/server/core/internal/photos"
 	"github.com/SamuelDenani/estufa/server/core/internal/rules"
 	"github.com/SamuelDenani/estufa/server/core/internal/store"
+	"github.com/SamuelDenani/estufa/server/core/web"
 )
 
 // Server holds the dependencies of the HTTP handlers.
@@ -72,6 +73,7 @@ func (s *Server) PanelHandler(guard Guard) http.Handler {
 		mux.HandleFunc("GET /api/photos", s.listPhotos)
 		mux.HandleFunc("GET /api/photos/{id}", s.getPhoto)
 	}
+	mux.Handle("GET /", web.Handler())
 	return guard.Wrap(mux)
 }
 
