@@ -36,6 +36,25 @@ Invalid payloads (bad JSON, wrong schema, `node_id` not matching the topic,
 wrong types, unknown fields) are logged with the reason and not stored. A
 value outside physical limits (for example 250 °C) drops only that metric.
 
+## The panel
+
+`web/static` is the panel: HTML, CSS and JavaScript modules built into the
+binary. The drawing is the reading: the soil darkens up to where the water is,
+the glass fogs with the humidity and the light of the scene is the light
+sensor (`js/scene.js`).
+
+- It installs as a PWA and opens with no network, with the last answer of each
+  read and the time it is from (`js/api.js`). Photos already seen are kept too.
+- Feito and Ignorar change the screen only after the core answered. Offline
+  they are refused; there is no queue.
+- A reading older than 10 minutes says when it is from.
+- Every file under `static` goes into the offline copy, and any change makes a
+  new version of it. Nothing to bump by hand.
+
+`go run ./cmd/demo -scenario thirsty` (or `fine`, `silent`, `two`, `empty`)
+opens it on a simulated greenhouse. The demo has no login and listens on the
+loopback only.
+
 ## Rules and requests
 
 `rules.yaml` lists the rules. Range rules (soil dry or wet, air hot or cold,
@@ -79,7 +98,8 @@ without the panel's own `Origin` are refused.
 - `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
 - `GET /api/profiles`
 - `GET /api/photos?node_id=cam-1&before=<photo id>&limit=100`, newest first;
-  `GET /api/photos/{id}`
+  `GET /api/photos/{id}` is the picture and `GET /api/photos/{id}/about` says
+  when it was taken and which come before and after it
 - `GET /api/readings?node_id=bench-1&metric=soil_pct&from=&to=` (epoch
   seconds; the default is the last 24 h, and `from=0` is since the first
   reading): at most 400 points with `avg`, `min` and `max`. The bucket size

@@ -17,7 +17,8 @@ import (
 )
 
 var reads = []string{"/api/status", "/api/readings?node_id=bench-1&metric=soil_pct", "/api/requests", "/api/pots",
-	"/api/profiles", "/api/photos", "/api/photos/1", "/api/events"}
+	"/api/profiles", "/api/photos", "/api/photos/1", "/api/photos/1/about",
+	"/api/events", "/", "/js/main.js", "/history"}
 
 // greenhouse has a reading, an open request with its button token and a photo.
 func greenhouse(t *testing.T) (server *Server, button string, jpeg []byte) {

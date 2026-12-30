@@ -2,6 +2,7 @@ package photos
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,5 +105,37 @@ func TestParseTokens(t *testing.T) {
 	}
 	if m, err := ParseTokens(""); err != nil || len(m) != 0 {
 		t.Error("empty should be fine")
+	}
+}
+
+func TestNeighborsStayWithTheCamera(t *testing.T) {
+	ctx := context.Background()
+	s := &Store{DB: testutil.Store(t).DB(), Dir: t.TempDir(), Tokens: map[string]string{"cam-1": "a", "cam-2": "b"}}
+	at := time.Now().Truncate(time.Hour)
+	save := func(node, token string, ago int) int64 {
+		ts := at.Add(-time.Duration(ago) * time.Hour)
+		p, err := s.Save(ctx, node, token, ts, ts, jpeg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.ID
+	}
+	// The newest arrives first, so ids and hours disagree.
+	last, first, middle := save("cam-1", "a", 0), save("cam-1", "a", 2), save("cam-1", "a", 1)
+	save("cam-2", "b", 1)
+	id := func(p *Photo) int64 {
+		if p == nil {
+			return 0
+		}
+		return p.ID
+	}
+	for photo, want := range map[int64][2]int64{first: {0, middle}, middle: {first, last}, last: {middle, 0}} {
+		p, older, newer, err := s.Neighbors(ctx, photo)
+		if err != nil || p.ID != photo || id(older) != want[0] || id(newer) != want[1] {
+			t.Errorf("photo %d: got %d, %d and %d, %v, want %v", photo, id(older), p.ID, id(newer), err, want)
+		}
+	}
+	if _, _, _, err := s.Neighbors(ctx, 99); err != sql.ErrNoRows {
+		t.Errorf("missing photo: %v", err)
 	}
 }

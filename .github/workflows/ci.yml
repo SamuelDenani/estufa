@@ -87,6 +87,35 @@ jobs:
           grep -q -- "--- PASS: TestIngestThroughBrokerShowsInStatus" /tmp/go-test.log
           grep -q -- "--- PASS: TestNewRequestIsPublishedToNtfy" /tmp/go-test.log
 
+  panel:
+    name: panel (in a browser)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/core/go.mod
+          cache-dependency-path: server/core/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/panel-test/package-lock.json
+      - name: Build the simulated greenhouse
+        run: go build -C server/core -o /tmp/greenhouse-demo ./cmd/demo
+      - name: Visit it on a phone, beside a window and on a desktop
+        working-directory: server/panel-test
+        env:
+          DEMO: /tmp/greenhouse-demo
+          SHOTS: /tmp/panel-shots
+        run: npm ci && npm test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-shots
+          path: /tmp/panel-shots
+          retention-days: 7
+
   deploy:
     name: deploy (broker ACL and core image)
     runs-on: ubuntu-latest

@@ -1,0 +1,7 @@
+{
+  "name": "greenhouse-panel-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test --test-concurrency=1 panel.test.js" },
+  "devDependencies": { "playwright-core": "1.57.0" }
+}
