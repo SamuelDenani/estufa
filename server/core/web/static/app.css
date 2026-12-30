@@ -165,7 +165,8 @@ select { width: 100%; min-height: 48px; padding: 0 12px; margin-bottom: 14px; bo
 .figure-air_rh_pct { --tone: #2f6475; }
 .figure-air_temp_c { --tone: #a83a32; }
 .figure-light_raw { --tone: #6d5a10; }
-.mark path { fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; }
+.mark path { fill: var(--ink); }
+.mark .pole { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-opacity: 0.45; }
 .cursor path { stroke: var(--ink); stroke-width: 1; }
 .cursor circle { fill: var(--tone); stroke: #fff; stroke-width: 2; }
 .legend { color: var(--soft); font-size: 0.9375rem; margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
@@ -208,7 +209,6 @@ select { width: 100%; min-height: 48px; padding: 0 12px; margin-bottom: 14px; bo
 
 @media (min-width: 960px) {
   :root { --edge: 32px; }
-  h1 { font-size: 2.25rem; }
   .view-now { display: grid; grid-template: 'head head' auto 'stage notes' auto 'stage aside' 1fr / minmax(0, 1fr) 372px; column-gap: 32px; padding-inline: var(--edge); }
   .view-now .headline { grid-area: head; padding-inline: 0; }
   .stage { grid-area: stage; height: calc(100dvh - 172px); min-height: 480px; border-radius: 3px; }

@@ -36,6 +36,25 @@ Invalid payloads (bad JSON, wrong schema, `node_id` not matching the topic,
 wrong types, unknown fields) are logged with the reason and not stored. A
 value outside physical limits (for example 250 °C) drops only that metric.
 
+## The panel
+
+`web/static` is the panel: HTML, CSS and JavaScript modules built into the
+binary. The drawing is the reading: the soil darkens up to where the water is,
+the glass fogs with the humidity and the light of the scene is the light
+sensor (`js/scene.js`).
+
+- It installs as a PWA and opens with no network, with the last answer of each
+  read and the time it is from (`js/api.js`). Photos already seen are kept too.
+- Feito and Ignorar change the screen only after the core answered. Offline
+  they are refused; there is no queue.
+- A reading older than 10 minutes says when it is from.
+- Every file under `static` goes into the offline copy, and any change makes a
+  new version of it. Nothing to bump by hand.
+
+`go run ./cmd/demo -scenario thirsty` (or `fine`, `silent`, `two`, `empty`)
+opens it on a simulated greenhouse. The demo has no login and listens on the
+loopback only.
+
 ## Rules and requests
 
 `rules.yaml` lists the rules. Range rules (soil dry or wet, air hot or cold,

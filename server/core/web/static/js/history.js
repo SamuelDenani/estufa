@@ -26,7 +26,7 @@ export function history(box) {
   const asked = h('section', { class: 'requests' });
   const legend = h('p', { class: 'legend' },
     h('span', {}, s('svg', { viewBox: '0 0 18 14', 'aria-hidden': 'true' }, s('rect', { class: 'band', width: 18, height: 14 })), 'o que a planta gosta'),
-    h('span', {}, s('svg', { viewBox: '0 0 18 14', 'aria-hidden': 'true' }, s('g', { class: 'mark' }, s('path', { d: 'M4 14V1h9v6H4' }))), 'ela pediu alguma coisa'));
+    h('span', {}, s('svg', { viewBox: '0 0 18 14', 'aria-hidden': 'true' }, s('g', { class: 'mark' }, s('path', { class: 'pole', d: 'M4 14V1' }), s('path', { d: 'M4 1h9v6H4z' }))), 'ela pediu alguma coisa'));
   box.append(h('div', { class: 'headline' }, h('h1', {}, 'Histórico'), choices), old, legend, figures, asked);
 
   function pick(id) {

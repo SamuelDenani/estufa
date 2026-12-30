@@ -85,7 +85,8 @@ export function chart({ metric, series, range, requests, onpick }) {
       s('path', { class: 'spread', d: area }),
       s('path', { class: 'line', d: path }),
       ...requests.filter((r) => r.at >= from && r.at <= to).map((r) => s('g', { class: 'mark' },
-        s('path', { d: `M${x(r.at).toFixed(1)} ${bottom}V${PAD.top}h9v7h-9` }))),
+        s('path', { class: 'pole', d: `M${x(r.at).toFixed(1)} ${bottom}V${PAD.top}` }),
+        s('path', { d: `M${x(r.at).toFixed(1)} ${PAD.top}h9v7h-9z` }))),
       cursor = s('g', { class: 'cursor', visibility: 'hidden' }, s('path', { d: `M0 ${PAD.top}V${bottom}` }), s('circle', { r: 4.5 })));
   }
 

@@ -123,6 +123,7 @@ for (const [name, viewport] of Object.entries(sizes)) {
     await page.getByRole('link', { name: 'Fotos', exact: true }).click();
     await page.locator('.strip .shot').nth(6).waitFor();
     await fits(page);
+    await page.locator('.strip img').nth(6).evaluate((img) => img.decode());
     await shot(page, `${name}-photos`);
     await page.locator('.strip .shot').nth(6).click();
     await page.getByText('Naquela hora').waitFor();
