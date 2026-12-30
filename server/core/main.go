@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -80,24 +81,44 @@ func run(log *slog.Logger) error {
 	go dailyCleanup(ctx, st, photoStore, log)
 	go silenceCheck(ctx, engine, log)
 
-	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           (&api.Server{Store: st, Rules: engine, Log: log, APIToken: cfg.APIToken, Tokens: tokens, Photos: photoStore, Events: hub}).Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
+	server := &api.Server{Store: st, Rules: engine, Log: log, Tokens: tokens, Photos: photoStore, Events: hub}
+	if cfg.TailnetLogin == "" {
+		log.Warn("TAILNET_LOGIN not set, the panel refuses everyone")
+	}
+	return serve(ctx, log, map[string]*http.Server{
+		"nodes": {Addr: cfg.HTTPAddr, Handler: server.NodeHandler()},
+		"panel": {Addr: cfg.PanelAddr, Handler: server.PanelHandler(api.Guard{Login: cfg.TailnetLogin, Hosts: cfg.PanelHosts})},
+	})
+}
+
+// serve runs the servers until ctx ends or one of them fails.
+func serve(ctx context.Context, log *slog.Logger, servers map[string]*http.Server) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	failed := make(chan error, len(servers))
+	for name, srv := range servers {
+		srv.ReadHeaderTimeout = 10 * time.Second
 		// Ends the open event streams on shutdown, which would otherwise wait for them.
-		BaseContext: func(net.Listener) context.Context { return ctx },
+		srv.BaseContext = func(net.Listener) context.Context { return ctx }
+		go func() {
+			log.Info("http listening", "for", name, "addr", srv.Addr)
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				failed <- fmt.Errorf("%s: %w", name, err)
+			}
+		}()
 	}
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdown)
-	}()
-	log.Info("http listening", "addr", cfg.HTTPAddr)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	var err error
+	select {
+	case <-ctx.Done():
+	case err = <-failed:
+		stop()
 	}
-	return nil
+	limit, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, srv := range servers {
+		_ = srv.Shutdown(limit)
+	}
+	return err
 }
 
 // dailyCleanup folds raw readings older than 30 days into hourly rows and

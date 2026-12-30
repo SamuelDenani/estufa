@@ -14,5 +14,5 @@ RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 core \
     && mkdir -p /data /photos && chown core:core /data /photos
 COPY --from=build /out/greenhouse-core /usr/local/bin/greenhouse-core
 USER core
-EXPOSE 8081
+EXPOSE 8081 8082
 ENTRYPOINT ["/usr/local/bin/greenhouse-core"]

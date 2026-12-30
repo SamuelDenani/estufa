@@ -11,8 +11,10 @@ runs the rules, opens requests and serves a small HTTP API.
 | `MQTT_USERNAME` | `core` | |
 | `MQTT_PASSWORD` | required | from Bitwarden Secrets Manager via `up.sh` |
 | `DB_PATH` | `greenhouse.db` | SQLite file, WAL mode |
-| `HTTP_ADDR` | `:8081` | |
-| `API_TOKEN` | required | bearer token for reads and writes (`CORE_API_TOKEN` in bws) |
+| `HTTP_ADDR` | `:8081` | for the boards and the phone buttons |
+| `PANEL_ADDR` | `:8082` | for the panel; publish it on the loopback only |
+| `TAILNET_LOGIN` | empty (refuses everyone) | the one tailnet login the panel accepts |
+| `PANEL_HOSTS` | empty | names the panel answers to, separated by commas; `*.ts.net` and the loopback always work |
 | `RULES_PATH` | built-in `rules.yaml` | path to another rules file |
 | `NTFY_URL` | empty (off) | e.g. `http://ntfy:80` |
 | `NTFY_TOPIC` | `greenhouse` | |
@@ -55,18 +57,27 @@ Tables: `plant_profiles`, `pots(id, node_id, profile_id)`,
 
 ## API
 
-Every call needs `Authorization: Bearer $CORE_API_TOKEN`, reads included. The
-exceptions are `GET /healthz`, the photo upload, which takes the token of its
-camera, and the phone buttons, which take a one-time token.
+Two ports, because two kinds of client talk to the core.
 
-- `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
-- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`: also
-  accept the one-time button token in `X-Action-Token` (one per request,
-  single use, 7 days, stored only as SHA-256)
-- `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
-- `GET /api/profiles`
+**Boards and phone buttons (`HTTP_ADDR`)**, open on the local network. It never
+reads anything back:
+
+- `GET /healthz`
 - `POST /api/photos?node_id=cam-1&ts=<epoch s>`: raw JPEG body,
   `Authorization: Bearer <camera token>`, up to 2 MB
+- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss` with the
+  one-time button token in `X-Action-Token` (one per request, single use, 7
+  days, stored only as SHA-256)
+
+**Panel (`PANEL_ADDR`)**, behind the HTTPS entrance of the tailnet, which sets
+`Tailscale-User-Login` on what it forwards. Every request needs that header
+equal to `TAILNET_LOGIN`. Names out of `PANEL_HOSTS`, other pages and writes
+without the panel's own `Origin` are refused.
+
+- `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
+- `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`
+- `GET /api/pots`, `PUT /api/pots/{id}/profile` with `{"profile_id":"generic"}`
+- `GET /api/profiles`
 - `GET /api/photos?node_id=cam-1&before=<photo id>&limit=100`, newest first;
   `GET /api/photos/{id}`
 - `GET /api/readings?node_id=bench-1&metric=soil_pct&from=&to=` (epoch
@@ -82,7 +93,6 @@ readings.
 
 - `GET /api/status`: every node with `status`, `last_seen` and the latest
   value of each metric.
-- `GET /healthz`
 
 ## Tests
 

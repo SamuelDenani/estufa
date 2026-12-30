@@ -16,8 +16,12 @@ type Config struct {
 	MQTTPassword string
 	DBPath       string
 	HTTPAddr     string
-	// APIToken guards the write endpoints (Authorization: Bearer ...).
-	APIToken string
+	// PanelAddr is where the panel listens. Publish it on the loopback only.
+	PanelAddr string
+	// TailnetLogin is the one login the panel accepts. Empty refuses everyone.
+	TailnetLogin string
+	// PanelHosts are the names the panel answers to, besides *.ts.net.
+	PanelHosts []string
 	// RulesPath overrides the rules.yaml built into the binary.
 	RulesPath string
 
@@ -43,7 +47,9 @@ func FromEnv() (Config, error) {
 		MQTTPassword: os.Getenv("MQTT_PASSWORD"),
 		DBPath:       getenv("DB_PATH", "greenhouse.db"),
 		HTTPAddr:     getenv("HTTP_ADDR", ":8081"),
-		APIToken:     os.Getenv("API_TOKEN"),
+		PanelAddr:    getenv("PANEL_ADDR", ":8082"),
+		TailnetLogin: os.Getenv("TAILNET_LOGIN"),
+		PanelHosts:   list(os.Getenv("PANEL_HOSTS")),
 		RulesPath:    os.Getenv("RULES_PATH"),
 
 		NTFYURL:       os.Getenv("NTFY_URL"),
@@ -61,9 +67,6 @@ func FromEnv() (Config, error) {
 	if c.MQTTPassword == "" {
 		missing = append(missing, "MQTT_PASSWORD")
 	}
-	if c.APIToken == "" {
-		missing = append(missing, "API_TOKEN")
-	}
 	if c.NTFYURL != "" {
 		if c.NTFYToken == "" {
 			missing = append(missing, "NTFY_TOKEN")
@@ -76,6 +79,17 @@ func FromEnv() (Config, error) {
 		return Config{}, fmt.Errorf("missing env: %s", strings.Join(missing, ", "))
 	}
 	return c, nil
+}
+
+// list splits a comma-separated value.
+func list(raw string) []string {
+	var out []string
+	for _, item := range strings.Split(raw, ",") {
+		if item = strings.ToLower(strings.TrimSpace(item)); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func getenv(key, fallback string) string {

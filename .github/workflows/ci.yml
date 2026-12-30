@@ -102,7 +102,6 @@ jobs:
           MQTT_PASSWORD_CORE: x
           CORE_PUBLIC_BASE_URL: http://localhost:8081
           NTFY_CORE_TOKEN: x
-          CORE_API_TOKEN: x
         run: docker compose config --quiet
       - name: Start Mosquitto with the deploy config
         run: |

@@ -65,11 +65,17 @@ services:
       NTFY_URL: http://ntfy:80
       NTFY_TOPIC: greenhouse
       NTFY_TOKEN: ${NTFY_CORE_TOKEN:?NTFY_CORE_TOKEN is required}
-      API_TOKEN: ${CORE_API_TOKEN:?CORE_API_TOKEN is required}
+      PANEL_ADDR: ":8082"
+      # Not secrets. Without the login the panel refuses everyone.
+      TAILNET_LOGIN: ${TAILNET_LOGIN:-}
+      PANEL_HOSTS: ${PANEL_HOSTS:-}
       CAMERA_TOKENS: ${CAMERA_TOKENS:-}
       TZ: America/Sao_Paulo
     ports:
       - "8081:8081"
+      # The panel trusts the login header of the HTTPS entrance in front of it, so
+      # nothing but this machine may reach the port.
+      - "127.0.0.1:8082:8082"
     volumes:
       - core-data:/data
       - core-photos:/photos
