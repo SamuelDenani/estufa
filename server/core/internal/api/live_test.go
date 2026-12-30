@@ -29,8 +29,8 @@ func TestReadings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), APIToken: "secret",
-		Now: func() time.Time { return now }}).Handler())
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t),
+		Now: func() time.Time { return now }}).PanelHandler(testGuard))
 	t.Cleanup(srv.Close)
 
 	var got seriesResponse
@@ -44,7 +44,7 @@ func TestReadings(t *testing.T) {
 	}
 	for _, query := range []string{"", "node_id=bench-1", "node_id=bench-1&metric=secrets", "node_id=../x&metric=soil_pct",
 		"node_id=bench-1&metric=soil_pct&from=yesterday", "node_id=bench-1&metric=soil_pct&from=10&to=5"} {
-		res := get(t, srv.URL+"/api/readings?"+query, "secret")
+		res := get(t, srv.URL+"/api/readings?"+query, gardener)
 		res.Body.Close()
 		if res.StatusCode != http.StatusBadRequest {
 			t.Errorf("%q: %d", query, res.StatusCode)
@@ -61,7 +61,7 @@ func TestPhotoPagesNeitherSkipNorRepeat(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), APIToken: "secret", Photos: ps}).Handler())
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), Photos: ps}).PanelHandler(testGuard))
 	t.Cleanup(srv.Close)
 	var ids []int64
 	url := srv.URL + "/api/photos?limit=3"
@@ -80,7 +80,7 @@ func TestPhotoPagesNeitherSkipNorRepeat(t *testing.T) {
 		t.Errorf("ids = %v", ids)
 	}
 	for _, query := range []string{"limit=0", "limit=201", "limit=x", "before=-1"} {
-		res := get(t, srv.URL+"/api/photos?"+query, "secret")
+		res := get(t, srv.URL+"/api/photos?"+query, gardener)
 		res.Body.Close()
 		if res.StatusCode != http.StatusBadRequest {
 			t.Errorf("%q: %d", query, res.StatusCode)
@@ -94,7 +94,7 @@ func stream(t *testing.T, url string) (next func() (kind, data string)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/events", nil)
-	req.Header.Set("Authorization", "Bearer secret")
+	req.Header.Set(LoginHeader, gardener)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -129,8 +129,11 @@ func TestEventsFollowWhatTheGreenhouseDoes(t *testing.T) {
 		Limit: "min_soil_pct", Direction: rules.Below, Hysteresis: 5, Text: "seco"}}, Log: testutil.Logger(t), Events: hub}
 	in := &ingest.Handler{Store: st, Log: testutil.Logger(t), Now: func() time.Time { return clock }, Listener: engine, Events: hub}
 	ps := &photos.Store{DB: st.DB(), Dir: t.TempDir(), Tokens: map[string]string{"cam-1": "camtoken"}}
-	srv := httptest.NewServer((&Server{Store: st, Rules: engine, Log: testutil.Logger(t), APIToken: "secret", Photos: ps, Events: hub}).Handler())
+	server := &Server{Store: st, Rules: engine, Log: testutil.Logger(t), Photos: ps, Events: hub}
+	srv := httptest.NewServer(server.PanelHandler(testGuard))
 	t.Cleanup(srv.Close)
+	nodes := httptest.NewServer(server.NodeHandler())
+	t.Cleanup(nodes.Close)
 
 	next := stream(t, srv.URL)
 	expect := func(kind, part string) {
@@ -156,7 +159,7 @@ func TestEventsFollowWhatTheGreenhouseDoes(t *testing.T) {
 	expect("reading", `"soil_pct":60`)
 	expect("request", `"state":"done"`)
 
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/photos?node_id=cam-1", bytes.NewReader([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xD9}))
+	req, _ := http.NewRequest(http.MethodPost, nodes.URL+"/api/photos?node_id=cam-1", bytes.NewReader([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xD9}))
 	req.Header.Set("Authorization", "Bearer camtoken")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -172,7 +175,7 @@ func TestAnIdleStreamDoesNotHoldTheDatabase(t *testing.T) {
 	st := testutil.Store(t)
 	hub := &events.Hub{}
 	in := &ingest.Handler{Store: st, Log: testutil.Logger(t), Now: time.Now, Events: hub}
-	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), APIToken: "secret", Events: hub}).Handler())
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), Events: hub}).PanelHandler(testGuard))
 	t.Cleanup(srv.Close)
 	for range 3 {
 		stream(t, srv.URL) // connected, and nobody reads
@@ -183,7 +186,7 @@ func TestAnIdleStreamDoesNotHoldTheDatabase(t *testing.T) {
 		for range 200 {
 			in.Handle(context.Background(), "greenhouse/bench-1/status", []byte("online"))
 		}
-		res := get(t, srv.URL+"/api/status", "secret")
+		res := get(t, srv.URL+"/api/status", gardener)
 		defer res.Body.Close()
 		var body statusResponse
 		if err := json.NewDecoder(res.Body).Decode(&body); err != nil || len(body.Nodes) != 1 {
@@ -199,7 +202,7 @@ func TestAnIdleStreamDoesNotHoldTheDatabase(t *testing.T) {
 
 func TestShutdownDoesNotWaitForStreams(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
-	srv := httptest.NewUnstartedServer((&Server{Store: testutil.Store(t), Log: testutil.Logger(t), APIToken: "secret", Events: &events.Hub{}}).Handler())
+	srv := httptest.NewUnstartedServer((&Server{Store: testutil.Store(t), Log: testutil.Logger(t), Events: &events.Hub{}}).PanelHandler(testGuard))
 	srv.Config.BaseContext = func(net.Listener) context.Context { return ctx }
 	srv.Start()
 	next := stream(t, srv.URL)

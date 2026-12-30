@@ -2,7 +2,6 @@
 package api
 
 import (
-	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -26,9 +25,6 @@ type Server struct {
 	Store *store.Store
 	Rules *rules.Engine
 	Log   *slog.Logger
-	// APIToken guards every read and write that has no credential of its own.
-	// Empty means they are all refused.
-	APIToken string
 	// Tokens checks the one-time tokens of the phone buttons.
 	Tokens *notify.Tokens
 	Photos *photos.Store
@@ -36,37 +32,53 @@ type Server struct {
 	Now    func() time.Time
 }
 
-// Handler returns the router. Only /healthz answers without a credential:
-// readings and photos of the inside of the house are not for everyone on the
-// Wi-Fi. A camera-node uploads with its own token and a phone button closes its
-// own request with a one-time token.
-func (s *Server) Handler() http.Handler {
-	if s.Now == nil {
-		s.Now = time.Now
-	}
+// NodeHandler is what the local network reaches: the boards and the phone
+// buttons, each with a credential of its own. It reads nothing back, so
+// nothing here shows a reading or a photo.
+func (s *Server) NodeHandler() http.Handler {
+	s.defaults()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("GET /api/status", s.requireToken(s.status))
-	mux.HandleFunc("GET /api/readings", s.requireToken(s.readings))
-	if s.Events != nil {
-		mux.HandleFunc("GET /api/events", s.requireToken(s.events))
-	}
-	if s.Rules != nil {
-		mux.HandleFunc("GET /api/requests", s.requireToken(s.listRequests))
-		mux.HandleFunc("POST /api/requests/{id}/done", s.closeRequest(rules.StateDone))
-		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.closeRequest(rules.StateDismissed))
-		mux.HandleFunc("GET /api/pots", s.requireToken(s.listPots))
-		mux.HandleFunc("PUT /api/pots/{id}/profile", s.requireToken(s.setPotProfile))
-		mux.HandleFunc("GET /api/profiles", s.requireToken(s.listProfiles))
+	if s.Rules != nil && s.Tokens != nil {
+		mux.HandleFunc("POST /api/requests/{id}/done", s.pressButton(rules.StateDone))
+		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.pressButton(rules.StateDismissed))
 	}
 	if s.Photos != nil {
 		mux.HandleFunc("POST /api/photos", s.uploadPhoto)
-		mux.HandleFunc("GET /api/photos", s.requireToken(s.listPhotos))
-		mux.HandleFunc("GET /api/photos/{id}", s.requireToken(s.getPhoto))
 	}
 	return mux
+}
+
+// PanelHandler is the panel and the whole API, for the login of the guard.
+func (s *Server) PanelHandler(guard Guard) http.Handler {
+	s.defaults()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/status", s.status)
+	mux.HandleFunc("GET /api/readings", s.readings)
+	if s.Events != nil {
+		mux.HandleFunc("GET /api/events", s.events)
+	}
+	if s.Rules != nil {
+		mux.HandleFunc("GET /api/requests", s.listRequests)
+		mux.HandleFunc("POST /api/requests/{id}/done", s.closeRequest(rules.StateDone))
+		mux.HandleFunc("POST /api/requests/{id}/dismiss", s.closeRequest(rules.StateDismissed))
+		mux.HandleFunc("GET /api/pots", s.listPots)
+		mux.HandleFunc("PUT /api/pots/{id}/profile", s.setPotProfile)
+		mux.HandleFunc("GET /api/profiles", s.listProfiles)
+	}
+	if s.Photos != nil {
+		mux.HandleFunc("GET /api/photos", s.listPhotos)
+		mux.HandleFunc("GET /api/photos/{id}", s.getPhoto)
+	}
+	return guard.Wrap(mux)
+}
+
+func (s *Server) defaults() {
+	if s.Now == nil {
+		s.Now = time.Now
+	}
 }
 
 type statusResponse struct {
@@ -101,28 +113,31 @@ func (s *Server) listRequests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"requests": list})
 }
 
-// closeRequest marks a request done or dismissed. It takes either the API
-// token or the one-time token of that request's phone button.
+// closeRequest marks a request done or dismissed, for the panel.
 func (s *Server) closeRequest(state string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := pathID(w, r); ok {
+			s.finishClose(w, r, id, state)
+		}
+	}
+}
+
+// pressButton is the same for the phone buttons, which carry the one-time
+// token of their request.
+func (s *Server) pressButton(state string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(w, r)
 		if !ok {
 			return
 		}
-		if !s.authorized(r) {
-			if s.Tokens == nil {
-				writeError(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-			valid, err := s.Tokens.Consume(r.Context(), id, r.Header.Get(notify.ActionTokenHeader), s.Now())
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			if !valid {
-				writeError(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
+		valid, err := s.Tokens.Consume(r.Context(), id, r.Header.Get(notify.ActionTokenHeader), s.Now())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if !valid {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
 		}
 		s.finishClose(w, r, id, state)
 	}
@@ -180,25 +195,6 @@ func (s *Server) setPotProfile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 	default:
 		writeJSON(w, http.StatusOK, pot)
-	}
-}
-
-// authorized checks the bearer API token in constant time.
-func (s *Server) authorized(r *http.Request) bool {
-	if s.APIToken == "" {
-		return false
-	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	return ok && subtle.ConstantTimeCompare([]byte(got), []byte(s.APIToken)) == 1
-}
-
-func (s *Server) requireToken(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.authorized(r) {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		next(w, r)
 	}
 }
 

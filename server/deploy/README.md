@@ -8,7 +8,8 @@ local network and on Tailscale only. Do not forward them on the router.
 |---|---|---|
 | mosquitto | 1883 | ESP32 nodes, core |
 | ntfy | 8090 | phone (ntfy app over Tailscale), core |
-| greenhouse-core | 8081 | camera-node, phone buttons, you |
+| greenhouse-core | 8081 | camera-node, phone buttons; reads nothing back |
+| panel | 8082, this machine only | you, through the HTTPS entrance of the tailnet |
 
 ## Secrets
 
@@ -29,10 +30,12 @@ same for any env-based setup.
 | `NTFY_CORE_TOKEN` | ntfy access token the core uses to publish | `docker run --rm binwiederhier/ntfy:v2.38.4 token generate` |
 | `NTFY_CORE_PASSWORD_HASH` | bcrypt hash for the ntfy `core` user (the token is what the core uses; the password is never used) | `docker run --rm -it binwiederhier/ntfy:v2.38.4 user hash` |
 | `NTFY_PHONE_PASSWORD_HASH` | bcrypt hash of the password the phone uses | same command; keep the plain password in your password manager |
-| `CORE_API_TOKEN` | bearer token for reads and writes on the core API | `openssl rand -hex 32` |
 | `CAMERA_TOKEN_CAM_1` | upload token of camera node `cam-1` (one per camera) | `openssl rand -hex 24` |
 | `NTFY_BASE_URL` | ntfy address the phone uses, e.g. `http://pi.tailnet-name.ts.net:8090` | not secret, but kept here so the Pi has one source |
 | `CORE_PUBLIC_BASE_URL` | core address the phone buttons call, e.g. `http://pi.tailnet-name.ts.net:8081` | same |
+
+`TAILNET_LOGIN` (your tailnet login) and `PANEL_HOSTS` (the name the panel opens
+at) are settings, not secrets. Without the first, the panel refuses everyone.
 
 Create a machine account in Secrets Manager with read access to that project
 and keep its access token in your password manager. `up.sh` asks for it if
