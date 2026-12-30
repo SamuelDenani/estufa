@@ -12,7 +12,7 @@ runs the rules, opens requests and serves a small HTTP API.
 | `MQTT_PASSWORD` | required | from Bitwarden Secrets Manager via `up.sh` |
 | `DB_PATH` | `greenhouse.db` | SQLite file, WAL mode |
 | `HTTP_ADDR` | `:8081` | |
-| `API_TOKEN` | required | bearer token for write calls (`CORE_API_TOKEN` in bws) |
+| `API_TOKEN` | required | bearer token for reads and writes (`CORE_API_TOKEN` in bws) |
 | `RULES_PATH` | built-in `rules.yaml` | path to another rules file |
 | `NTFY_URL` | empty (off) | e.g. `http://ntfy:80` |
 | `NTFY_TOPIC` | `greenhouse` | |
@@ -55,7 +55,9 @@ Tables: `plant_profiles`, `pots(id, node_id, profile_id)`,
 
 ## API
 
-Write calls need `Authorization: Bearer $CORE_API_TOKEN`.
+Every call needs `Authorization: Bearer $CORE_API_TOKEN`, reads included. The
+exceptions are `GET /healthz`, the photo upload, which takes the token of its
+camera, and the phone buttons, which take a one-time token.
 
 - `GET /api/requests?state=open` (also `done`, `dismissed` or no filter)
 - `POST /api/requests/{id}/done`, `POST /api/requests/{id}/dismiss`: also

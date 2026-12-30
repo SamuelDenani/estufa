@@ -29,7 +29,7 @@ same for any env-based setup.
 | `NTFY_CORE_TOKEN` | ntfy access token the core uses to publish | `docker run --rm binwiederhier/ntfy:v2.38.4 token generate` |
 | `NTFY_CORE_PASSWORD_HASH` | bcrypt hash for the ntfy `core` user (the token is what the core uses; the password is never used) | `docker run --rm -it binwiederhier/ntfy:v2.38.4 user hash` |
 | `NTFY_PHONE_PASSWORD_HASH` | bcrypt hash of the password the phone uses | same command; keep the plain password in your password manager |
-| `CORE_API_TOKEN` | bearer token for write calls to the core API | `openssl rand -hex 32` |
+| `CORE_API_TOKEN` | bearer token for reads and writes on the core API | `openssl rand -hex 32` |
 | `CAMERA_TOKEN_CAM_1` | upload token of camera node `cam-1` (one per camera) | `openssl rand -hex 24` |
 | `NTFY_BASE_URL` | ntfy address the phone uses, e.g. `http://pi.tailnet-name.ts.net:8090` | not secret, but kept here so the Pi has one source |
 | `CORE_PUBLIC_BASE_URL` | core address the phone buttons call, e.g. `http://pi.tailnet-name.ts.net:8081` | same |

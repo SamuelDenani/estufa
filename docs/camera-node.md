@@ -38,6 +38,8 @@ Photos land in the `core-photos` volume as
 `<node_id>/<yyyy>/<mm>/<dd>/<node_id>-<yyyymmdd>T<hhmmss>Z.jpg` and in the
 `photos` table. They are deleted after 30 days.
 
+Reading them needs `Authorization: Bearer $CORE_API_TOKEN`:
+
 - `GET /api/photos?node_id=cam-1`: newest 100.
 - `GET /api/photos/{id}`: the JPEG.
 
@@ -46,5 +48,5 @@ Photos land in the `core-photos` volume as
 Leave it on for 24 h, then:
 
 ```sh
-curl -s http://<pi>:8081/api/photos?node_id=cam-1 | jq '.photos | length'   # 14 per day
+curl -s -H "Authorization: Bearer $CORE_API_TOKEN" 'http://<pi>:8081/api/photos?node_id=cam-1' | jq '.photos | length'   # 14 per day
 ```

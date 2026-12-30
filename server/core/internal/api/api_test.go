@@ -25,13 +25,10 @@ func TestStatus(t *testing.T) {
 	if err := st.InsertReadings(context.Background(), "bench-1", ts, ts, map[string]float64{"soil_pct": 42.5}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t)}).Handler())
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), APIToken: "secret"}).Handler())
 	defer srv.Close()
 
-	res, err := http.Get(srv.URL + "/api/status")
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := get(t, srv.URL+"/api/status", "secret")
 	defer res.Body.Close()
 	var body struct {
 		Nodes []struct {
@@ -54,12 +51,9 @@ func TestStatus(t *testing.T) {
 }
 
 func TestStatusEmpty(t *testing.T) {
-	srv := httptest.NewServer((&Server{Store: testutil.Store(t), Log: testutil.Logger(t)}).Handler())
+	srv := httptest.NewServer((&Server{Store: testutil.Store(t), Log: testutil.Logger(t), APIToken: "secret"}).Handler())
 	defer srv.Close()
-	res, err := http.Get(srv.URL + "/api/status")
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := get(t, srv.URL+"/api/status", "secret")
 	var body map[string][]any
 	json.NewDecoder(res.Body).Decode(&body)
 	if body["nodes"] == nil {
@@ -157,14 +151,27 @@ func TestSetPotProfileNeedsToken(t *testing.T) {
 
 func getJSON(t *testing.T, url string, v any) {
 	t.Helper()
-	res, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := get(t, url, "secret")
 	defer res.Body.Close()
 	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func get(t *testing.T, url, token string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
 }
 
 func post(t *testing.T, url, token string) int {
@@ -229,7 +236,7 @@ func TestPhoneButtonToken(t *testing.T) {
 func TestPhotoUpload(t *testing.T) {
 	st := testutil.Store(t)
 	ps := &photos.Store{DB: st.DB(), Dir: t.TempDir(), Tokens: map[string]string{"cam-1": "camtoken"}}
-	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), Photos: ps}).Handler())
+	srv := httptest.NewServer((&Server{Store: st, Log: testutil.Logger(t), APIToken: "secret", Photos: ps}).Handler())
 	defer srv.Close()
 	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xD9}
 
@@ -259,13 +266,89 @@ func TestPhotoUpload(t *testing.T) {
 	if len(list.Photos) != 1 {
 		t.Fatalf("photos = %+v", list)
 	}
-	res, err := http.Get(srv.URL + "/api/photos/" + itoa(list.Photos[0].ID))
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := get(t, srv.URL+"/api/photos/"+itoa(list.Photos[0].ID), "secret")
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || !bytes.Equal(body, jpeg) {
 		t.Errorf("get photo: %d %v", res.StatusCode, body)
+	}
+}
+
+// Everything the core knows is refused without a credential, and what the
+// nodes and the phone buttons send still goes through.
+func TestReadsNeedACredential(t *testing.T) {
+	st := testutil.Store(t)
+	ctx := context.Background()
+	engine := &rules.Engine{DB: st.DB(), Log: testutil.Logger(t)}
+	tokens := &notify.Tokens{DB: st.DB()}
+	ps := &photos.Store{DB: st.DB(), Dir: t.TempDir(), Tokens: map[string]string{"cam-1": "camtoken"}}
+	now := time.Now()
+	if err := st.InsertReadings(ctx, "bench-1", now, now, map[string]float64{"soil_pct": 42.5}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`INSERT INTO requests(rule, node_id, opened_at, state, text) VALUES ('soil_dry', 'bench-1', 0, 'open', 'a')`); err != nil {
+		t.Fatal(err)
+	}
+	button, err := tokens.Issue(ctx, 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := func(apiToken string) *httptest.Server {
+		srv := httptest.NewServer((&Server{Store: st, Rules: engine, Log: testutil.Logger(t), APIToken: apiToken,
+			Tokens: tokens, Photos: ps}).Handler())
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	srv := serve("secret")
+
+	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xD9}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/photos?node_id=cam-1", bytes.NewReader(jpeg))
+	req.Header.Set("Authorization", "Bearer camtoken")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("camera upload: %d", res.StatusCode)
+	}
+
+	reads := []string{"/api/status", "/api/requests", "/api/requests?state=open", "/api/pots", "/api/profiles",
+		"/api/photos", "/api/photos?node_id=cam-1", "/api/photos/1"}
+	check := func(url, token string, want int) {
+		t.Helper()
+		res := get(t, url, token)
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("GET %s with token %q: %d, want %d", url, token, res.StatusCode, want)
+		}
+		if want == http.StatusUnauthorized && (bytes.Contains(body, []byte("bench-1")) || bytes.Contains(body, jpeg)) {
+			t.Errorf("GET %s leaked data in the refusal", url)
+		}
+	}
+	for _, path := range reads {
+		check(srv.URL+path, "", http.StatusUnauthorized)
+		check(srv.URL+path, "wrong", http.StatusUnauthorized)
+		// The token of a camera only uploads.
+		check(srv.URL+path, "camtoken", http.StatusUnauthorized)
+		check(srv.URL+path, "secret", http.StatusOK)
+	}
+	// With no API token set, nothing opens up.
+	closed := serve("")
+	for _, path := range reads {
+		check(closed.URL+path, "", http.StatusUnauthorized)
+	}
+	check(srv.URL+"/healthz", "", http.StatusNoContent)
+
+	press, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/requests/1/done", nil)
+	press.Header.Set(notify.ActionTokenHeader, button)
+	res, err = http.DefaultClient.Do(press)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("phone button: %d", res.StatusCode)
 	}
 }
