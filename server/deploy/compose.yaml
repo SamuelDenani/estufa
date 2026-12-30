@@ -1,75 +1,60 @@
-# Greenhouse stack for the Raspberry Pi 3. Start it with ./up.sh, which pulls
-# the secrets from Bitwarden Secrets Manager into the environment.
+# Greenhouse stack. It uses an MQTT broker that already runs somewhere else;
+# the `broker` profile brings one along for a machine that has none.
+# Start it with ./up.sh, which gets the secrets from Bitwarden Secrets Manager.
+# LAN and tailnet only: never forward these ports on the router.
 name: estufa
 
+# What the homelab needs to know: names only, never values.
+x-homelab:
+  version: 1
+  title: Estufa
+  about: Como a planta está e o que ela pede
+  web: { service: greenhouse-core, host: estufa, port: 8082 }
+  secrets:
+    - MQTT_PASSWORD_CORE
+    - NTFY_CORE_TOKEN
+    - NTFY_CORE_PASSWORD_HASH
+    - NTFY_PHONE_PASSWORD_HASH
+  optional_secrets:
+    - CAMERA_TOKEN_CAM_1
+    - MQTT_PASSWORD_BENCH_1 # only read by the broker of the profile
+  config:
+    - TAILNET_LOGIN
+    - NTFY_BASE_URL
+    - CORE_PUBLIC_BASE_URL
+  optional_config:
+    - COMPOSE_PROFILES
+    - MQTT_URL
+    - PANEL_HOSTS
+    - PANEL_URL
+  snapshot: [core-data, core-photos]
+
 services:
-  mosquitto:
-    image: eclipse-mosquitto:2.0.22
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
-    environment:
-      MQTT_USERS: ${MQTT_USERS:?MQTT_USERS is required}
-    ports:
-      - "1883:1883"
-    volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./mosquitto/acl:/mosquitto/config/acl:ro
-      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
-      - mosquitto-data:/mosquitto/data
-    tmpfs:
-      - /run/mosquitto:mode=0700
-    mem_limit: 64m
-
-  ntfy:
-    image: binwiederhier/ntfy:v2.38.4
-    restart: unless-stopped
-    command: serve
-    environment:
-      NTFY_BASE_URL: ${NTFY_BASE_URL:?NTFY_BASE_URL is required}
-      NTFY_LISTEN_HTTP: ":80"
-      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
-      NTFY_CACHE_DURATION: 72h
-      NTFY_BEHIND_PROXY: "false"
-      # Users, ACL and tokens are declared here and rebuilt on every start,
-      # so the auth database can live in tmpfs.
-      NTFY_AUTH_FILE: /run/ntfy/user.db
-      NTFY_AUTH_DEFAULT_ACCESS: deny-all
-      NTFY_AUTH_USERS: ${NTFY_AUTH_USERS:?NTFY_AUTH_USERS is required}
-      NTFY_AUTH_ACCESS: "core:greenhouse:wo,phone:greenhouse:ro"
-      NTFY_AUTH_TOKENS: ${NTFY_AUTH_TOKENS:?NTFY_AUTH_TOKENS is required}
-      NTFY_ENABLE_LOGIN: "true"
-    ports:
-      - "8090:80"
-    volumes:
-      - ntfy-cache:/var/cache/ntfy
-    tmpfs:
-      - /run/ntfy:mode=0700
-    mem_limit: 96m
-
   greenhouse-core:
     build:
       context: ../core
     image: ${CORE_IMAGE:-estufa-core:local}
     restart: unless-stopped
-    depends_on:
-      - mosquitto
-      - ntfy
+    extra_hosts:
+      # A broker in another stack of this machine, by the port it publishes.
+      - "host.docker.internal:host-gateway"
     environment:
-      MQTT_URL: tcp://mosquitto:1883
-      MQTT_USERNAME: core
-      MQTT_PASSWORD: ${MQTT_PASSWORD_CORE:?MQTT_PASSWORD_CORE is required}
+      MQTT_URL: ${MQTT_URL:-tcp://host.docker.internal:1883}
+      MQTT_USERNAME: greenhouse-core
+      MQTT_PASSWORD: ${MQTT_PASSWORD_CORE:?start the stack with up.sh}
       DB_PATH: /data/greenhouse.db
       PHOTOS_DIR: /photos
       HTTP_ADDR: ":8081"
-      PUBLIC_BASE_URL: ${CORE_PUBLIC_BASE_URL:?CORE_PUBLIC_BASE_URL is required}
+      PUBLIC_BASE_URL: ${CORE_PUBLIC_BASE_URL:?set the core address the phone reaches}
       NTFY_URL: http://ntfy:80
       NTFY_TOPIC: greenhouse
-      NTFY_TOKEN: ${NTFY_CORE_TOKEN:?NTFY_CORE_TOKEN is required}
+      NTFY_TOKEN: ${NTFY_CORE_TOKEN:?start the stack with up.sh}
       PANEL_ADDR: ":8082"
-      # Not secrets. Without the login the panel refuses everyone.
-      TAILNET_LOGIN: ${TAILNET_LOGIN:-}
+      TAILNET_LOGIN: ${TAILNET_LOGIN:?set the tailnet login that opens the panel}
       PANEL_HOSTS: ${PANEL_HOSTS:-}
-      CAMERA_TOKENS: ${CAMERA_TOKENS:-}
+      PANEL_URL: ${PANEL_URL:-}
+      # One name:token pair per camera, separated by spaces.
+      CAMERA_TOKENS: "cam-1:${CAMERA_TOKEN_CAM_1:-}"
       TZ: America/Sao_Paulo
     ports:
       - "8081:8081"
@@ -79,7 +64,73 @@ services:
     volumes:
       - core-data:/data
       - core-photos:/photos
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      start_period: 15s
+      start_interval: 1s
     mem_limit: 128m
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.4
+    restart: unless-stopped
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:?set the ntfy address the phone reaches}
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_CACHE_DURATION: 72h
+      NTFY_BEHIND_PROXY: "false"
+      # Users, ACL and tokens are declared here and rebuilt on every start,
+      # so the auth database can live in tmpfs.
+      NTFY_AUTH_FILE: /run/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_AUTH_USERS: "phone:${NTFY_PHONE_PASSWORD_HASH:?start the stack with up.sh}:user,core:${NTFY_CORE_PASSWORD_HASH:?start the stack with up.sh}:user"
+      NTFY_AUTH_ACCESS: "core:greenhouse:wo,phone:greenhouse:ro"
+      NTFY_AUTH_TOKENS: "core:${NTFY_CORE_TOKEN:?start the stack with up.sh}:greenhouse-core"
+      NTFY_ENABLE_LOGIN: "true"
+    ports:
+      - "8090:80"
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+    tmpfs:
+      - /run/ntfy:mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/v1/health | grep -q '\"healthy\":true'"]
+      interval: 30s
+      start_period: 15s
+      start_interval: 1s
+    mem_limit: 96m
+
+  # Off unless asked: COMPOSE_PROFILES=broker with MQTT_URL=tcp://mosquitto:1883.
+  mosquitto:
+    profiles: [broker]
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      # One name:password pair per node, separated by spaces.
+      MQTT_USERS: "greenhouse-core:${MQTT_PASSWORD_CORE:-} bench-1:${MQTT_PASSWORD_BENCH_1:-}"
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    tmpfs:
+      - /run/mosquitto:mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "netstat -ltn | grep -q ':1883 '"]
+      interval: 30s
+      start_period: 10s
+      start_interval: 1s
+    mem_limit: 64m
 
 volumes:
   mosquitto-data:

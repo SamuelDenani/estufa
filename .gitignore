@@ -14,6 +14,7 @@ data/
 # Secrets never live in the repo
 .env
 .env*
+!.env.example
 *.pem
 *.key
 # Panel test

@@ -29,7 +29,7 @@ func TestNewRequestIsPublishedToNtfy(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := &notify.Ntfy{URL: url, Topic: "greenhouse", Token: os.Getenv("NTFY_TEST_TOKEN"),
-		PublicBaseURL: "http://pi:8081", Tokens: &notify.Tokens{DB: st.DB()}}
+		PublicBaseURL: "http://core:8081", Tokens: &notify.Tokens{DB: st.DB()}}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := n.RequestOpened(ctx, rules.Request{ID: 1, Rule: "soil_dry", NodeID: "bench-1", Text: "Solo seco no vaso 1"}); err != nil {

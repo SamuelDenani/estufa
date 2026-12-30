@@ -58,18 +58,15 @@ func run(log *slog.Logger) error {
 	tokens := &notify.Tokens{DB: st.DB()}
 	if cfg.NTFYURL != "" {
 		engine.Notifier = &notify.Ntfy{URL: cfg.NTFYURL, Topic: cfg.NTFYTopic, Token: cfg.NTFYToken,
-			PublicBaseURL: cfg.PublicBaseURL, Tokens: tokens}
+			PublicBaseURL: cfg.PublicBaseURL, PanelURL: cfg.PanelURL, Tokens: tokens}
 	} else {
 		log.Warn("NTFY_URL not set, phone notifications are off")
 	}
 
 	handler := &ingest.Handler{Store: st, Log: log, Now: time.Now, Listener: engine, Events: hub}
-	client, err := ingest.Connect(ctx, ingest.MQTTConfig{
+	client := ingest.Connect(ctx, ingest.MQTTConfig{
 		URL: cfg.MQTTURL, Username: cfg.MQTTUsername, Password: cfg.MQTTPassword, ClientID: "greenhouse-core",
 	}, handler)
-	if err != nil {
-		return err
-	}
 	defer client.Disconnect(1000)
 
 	cameraTokens, err := photos.ParseTokens(cfg.CameraTokens)

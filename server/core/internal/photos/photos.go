@@ -52,8 +52,11 @@ func ParseTokens(s string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, pair := range strings.Fields(s) {
 		node, token, ok := strings.Cut(pair, ":")
-		if !ok || !telemetry.ValidNodeID(node) || token == "" {
+		if !ok || !telemetry.ValidNodeID(node) {
 			return nil, fmt.Errorf("bad CAMERA_TOKENS entry for %q", node)
+		}
+		if token == "" {
+			continue // a camera named in the compose file that has no token yet
 		}
 		out[node] = token
 	}

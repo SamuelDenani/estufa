@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the Mosquitto setup from compose.yaml: anonymous login is refused and
-# a node can only publish to its own topics. Runs in CI and on the Pi.
+# a node can only publish to its own topics. Runs in CI and against the real one.
 #   MQTT_HOST (default 127.0.0.1), MQTT_PASSWORD_CORE, MQTT_PASSWORD_BENCH_1
 set -euo pipefail
 
@@ -20,13 +20,13 @@ label="wrong password is refused"
 check bash -c "! mosquitto_pub -h $host -u bench-1 -P wrong -t greenhouse/bench-1/telemetry -m hi -q 1 2>/dev/null"
 
 out=$(mktemp)
-mosquitto_sub -h "$host" -u core -P "$core_pw" -t 'greenhouse/#' -v -W 6 >"$out" 2>/dev/null &
+mosquitto_sub -h "$host" -u greenhouse-core -P "$core_pw" -t 'greenhouse/#' -v -W 6 >"$out" 2>/dev/null &
 sub=$!
 sleep 1
 mosquitto_pub -h "$host" -u bench-1 -P "$node_pw" -q 1 -t greenhouse/bench-1/telemetry -m own-topic
 mosquitto_pub -h "$host" -u bench-1 -P "$node_pw" -q 1 -t greenhouse/bench-2/telemetry -m other-node || true
 mosquitto_pub -h "$host" -u bench-1 -P "$node_pw" -q 1 -t greenhouse/bench-1/cmd -m own-cmd || true
-mosquitto_pub -h "$host" -u core -P "$core_pw" -q 1 -t greenhouse/bench-1/cmd -m core-cmd
+mosquitto_pub -h "$host" -u greenhouse-core -P "$core_pw" -q 1 -t greenhouse/bench-1/cmd -m core-cmd
 wait "$sub" || true
 
 label="node publishes to its own telemetry"

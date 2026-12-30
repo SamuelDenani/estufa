@@ -26,7 +26,7 @@ constexpr int kMaxAuthFailures = 3;
 
 struct CameraConfig {
   String node_id;
-  String core_url;  // http://pi.local:8081
+  String core_url;  // http://server.local:8081
   String token;
   bool deep_sleep = true;
 
@@ -66,7 +66,7 @@ bool connectWifi(bool forcePortal) {
   wm.setTitle("estufa camera-node");
 
   WiFiManagerParameter pNode("node_id", "Node id (cam-1)", config.node_id.c_str(), 32);
-  WiFiManagerParameter pUrl("core_url", "Core URL (http://pi:8081)", config.core_url.c_str(), 96);
+  WiFiManagerParameter pUrl("core_url", "Core URL (http://server:8081)", config.core_url.c_str(), 96);
   WiFiManagerParameter pToken("token", "Upload token (empty = keep)", "", 96, " type='password'");
   WiFiManagerParameter pSleep("deep_sleep", "Deep sleep between photos, 1 or 0", config.deep_sleep ? "1" : "0", 1);
   wm.addParameter(&pNode);

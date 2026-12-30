@@ -1,6 +1,6 @@
 # greenhouse-core
 
-One Go service on the Pi: subscribes to MQTT, validates, stores in SQLite,
+One Go service: subscribes to MQTT, validates, stores in SQLite,
 runs the rules, opens requests and serves a small HTTP API.
 
 ## Settings (environment)
@@ -8,7 +8,7 @@ runs the rules, opens requests and serves a small HTTP API.
 | Variable | Default | What |
 |---|---|---|
 | `MQTT_URL` | required | e.g. `tcp://mosquitto:1883` |
-| `MQTT_USERNAME` | `core` | |
+| `MQTT_USERNAME` | `greenhouse-core` | |
 | `MQTT_PASSWORD` | required | from Bitwarden Secrets Manager via `up.sh` |
 | `DB_PATH` | `greenhouse.db` | SQLite file, WAL mode |
 | `HTTP_ADDR` | `:8081` | for the boards and the phone buttons |
@@ -20,8 +20,9 @@ runs the rules, opens requests and serves a small HTTP API.
 | `NTFY_TOPIC` | `greenhouse` | |
 | `NTFY_TOKEN` | required with `NTFY_URL` | core access token in ntfy (`NTFY_CORE_TOKEN` in bws) |
 | `PUBLIC_BASE_URL` | required with `NTFY_URL` | core address as the phone sees it, for the buttons |
+| `PANEL_URL` | empty | where the panel opens on the phone; a tap on a notification opens the request there |
 | `PHOTOS_DIR` | `photos` | where camera photos are written |
-| `CAMERA_TOKENS` | empty | `cam-1:<token> cam-2:<token>`, built by `up.sh` from `CAMERA_TOKEN_<NODE>` |
+| `CAMERA_TOKENS` | empty | `cam-1:<token> cam-2:<token>`, one pair per camera, from `compose.yaml`; a camera with no token is left out |
 
 ## Data
 
